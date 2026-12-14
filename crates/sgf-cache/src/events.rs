@@ -9,6 +9,7 @@ use crate::{CompatibilityManifest, LogicalBlockId, ReplicaLocation};
 pub const EVENT_PROTOCOL_VERSION: u16 = 1;
 
 /// One ordered event emitted by an engine adapter.
+#[non_exhaustive]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EventEnvelope {
     /// Version of the event contract.
@@ -21,13 +22,29 @@ pub struct EventEnvelope {
     pub event: RuntimeEvent,
 }
 
+impl EventEnvelope {
+    /// Creates an envelope using the current event protocol version.
+    #[must_use]
+    pub fn new(sequence: u64, arena_generation: u64, event: RuntimeEvent) -> Self {
+        Self {
+            protocol_version: EVENT_PROTOCOL_VERSION,
+            sequence,
+            arena_generation,
+            event,
+        }
+    }
+}
+
 /// Engine-neutral lifecycle facts reported by an adapter.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Keep Box out of the public event API; the owned manifest is emitted only once per runtime."
+)]
+#[non_exhaustive]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RuntimeEvent {
     /// Runtime is ready and declares its exact compatibility manifest.
-    RuntimeStarted {
-        manifest: Box<CompatibilityManifest>,
-    },
+    RuntimeStarted { manifest: CompatibilityManifest },
     /// A request session becomes visible to the policy layer.
     SessionOpened { session_id: String },
     /// A prompt and its canonical exact-prefix identities were observed.
@@ -91,6 +108,8 @@ pub enum RuntimeEvent {
 }
 
 /// Validation failures for an event envelope.
+#[must_use]
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EventError {
     /// Adapter emitted an unsupported protocol version.
@@ -243,12 +262,7 @@ mod tests {
     }
 
     fn envelope(sequence: u64, generation: u64, event: RuntimeEvent) -> EventEnvelope {
-        EventEnvelope {
-            protocol_version: EVENT_PROTOCOL_VERSION,
-            sequence,
-            arena_generation: generation,
-            event,
-        }
+        EventEnvelope::new(sequence, generation, event)
     }
 
     #[test]
@@ -257,7 +271,7 @@ mod tests {
             1,
             9,
             RuntimeEvent::RuntimeStarted {
-                manifest: Box::new(manifest()),
+                manifest: manifest(),
             },
         );
         assert_eq!(started.validate(None, 0), Ok(()));
