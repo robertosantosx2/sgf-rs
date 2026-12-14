@@ -6,7 +6,7 @@
 
 ## Delivered
 
-- Six-crate Cargo workspace: core, field, store, recall, bench and CLI.
+- Seven-crate Cargo workspace: core, field, store, recall, cache, bench and CLI.
 - Rust 1.96.1 toolchain pin; declared MSRV 1.91.
 - No third-party Rust dependencies; `unsafe` forbidden at workspace and crate level.
 - Validated session IDs and non-empty half-open token ranges.
@@ -20,6 +20,9 @@
 - Field ingestion preflights total represented mass before a capacity-triggered merge; failed overflow leaves state unchanged.
 - 257-observation deterministic replay test checking slot bounds, mass conservation, provenance conservation and identical merge outcomes.
 - Deterministic lexical recall ranking with distinct normalized query terms; repeated query terms cannot inflate a score.
+- Initial rewrite-aware Adaptive Prefix Portfolio (APP) policy in `sgf-recall`: LCP rewrite detection, obsolete private suffix tracking, eight relative-position retention estimates, per-session/global request and wall-clock return moments, E0/E1/E2 shadow reward selection, and private-tail scoring.
+- Initial exact-KV residency primitives in `sgf-cache`: opaque cryptographic namespace/prefix digests, logical block identities, multi-replica directory entries, duplicate-HBM-first reclamation, generation-fenced transfer transactions, and prefix-closed reachability.
+- Deterministic multi-instance prefix-cache simulator in `sgf-bench`: independent per-instance LRU versus a coordinated global logical-residency pool; reports prefix-hit blocks, recomputed blocks, full-prefix hits and evictions.
 - Caller-supplied write gate with sensitive-by-default rejection; score accumulation uses `f64` and saturates at `f32::MAX`.
 - Synthetic full-attention reference, reusable `evaluate_field_attention` evaluator, maximum absolute error and MSE metrics, and payload-only memory accounting.
 - Architecture, algorithm, semantic-field, storage-format and benchmark protocol documentation.
@@ -59,6 +62,10 @@ Model K/V adapter, RoPE integration, real-model attention equivalence, hardware 
 - Lexical recall remains substring-based, not semantic retrieval; distinct terms are counted once.
 - Write-gate signals are caller-supplied and do not provide privacy classification.
 - No K/V extraction, exact causal KV restoration, GPU kernel or model adapter exists.
+- CoRE directory consistency is only modeled in-process; no distributed leases, fencing service, sharded owner protocol, durable metadata or restart reconciliation exists.
+- `sgf-cache` accepts caller-provided digest values; it does not canonicalize compatibility manifests or compute cryptographic prefix hashes.
+- APP is an initial policy component: serving-layer block ownership, private/shared transitions, full shadow allocation, candidate arbitration with shared LRU, active-pin exclusion and actual eviction are not implemented.
+- The trace simulator uses abstract block identities and capacities; it omits host/peer transfer costs, network topology, directory overhead, concurrent/in-flight transfers, trace ingestion and measured latency.
 
 ## Gate to hardware/model work
 
