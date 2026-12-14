@@ -411,6 +411,7 @@ mod tests {
         ));
         std::fs::remove_file(path).unwrap();
     }
+
     #[test]
     fn rejects_unknown_fidelity_tag_during_open_validation() {
         let path = path();
