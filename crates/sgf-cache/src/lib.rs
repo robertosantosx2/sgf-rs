@@ -349,7 +349,10 @@ mod tests {
 
         assert!(directory.evict_unpinned_replica(&key, &local));
         let remaining = directory.get(&key).expect("host copy remains");
-        assert_eq!(remaining.replicas().cloned().collect::<Vec<_>>(), vec![host]);
+        assert_eq!(
+            remaining.replicas().cloned().collect::<Vec<_>>(),
+            vec![host]
+        );
     }
 
     #[test]
