@@ -82,6 +82,10 @@ pub enum ManifestError {
     FieldTooLong,
     /// Block size or one parallelism world-size dimension is zero.
     ZeroDimension,
+    /// A physical KV tensor stride is zero.
+    ZeroStride,
+    /// The process/arena generation is zero.
+    ZeroArenaGeneration,
     /// A parallelism rank is outside its corresponding world-size dimension.
     RankOutOfRange,
 }
@@ -98,6 +102,10 @@ impl fmt::Display for ManifestError {
             }
             Self::ZeroDimension => {
                 formatter.write_str("block size and parallelism dimensions must be non-zero")
+            }
+            Self::ZeroStride => formatter.write_str("KV tensor strides must be non-zero"),
+            Self::ZeroArenaGeneration => {
+                formatter.write_str("arena generation must be non-zero")
             }
             Self::RankOutOfRange => {
                 formatter.write_str("parallelism rank is outside its world-size dimension")
@@ -172,6 +180,12 @@ impl CompatibilityManifest {
         }
         if self.kv_strides.is_empty() {
             return Err(ManifestError::EmptyStrides);
+        }
+        if self.kv_strides.contains(&0) {
+            return Err(ManifestError::ZeroStride);
+        }
+        if self.arena_generation == 0 {
+            return Err(ManifestError::ZeroArenaGeneration);
         }
         if self.block_tokens == 0
             || self.parallelism.tensor == 0
@@ -337,6 +351,21 @@ mod tests {
         let mut value = manifest();
         value.parallelism.tensor_rank = value.parallelism.tensor;
         assert_eq!(value.canonical_bytes(), Err(ManifestError::RankOutOfRange));
+    }
+
+
+    #[test]
+    fn zero_physical_strides_and_arena_generation_are_rejected() {
+        let mut value = manifest();
+        value.kv_strides[1] = 0;
+        assert_eq!(value.canonical_bytes(), Err(ManifestError::ZeroStride));
+
+        let mut value = manifest();
+        value.arena_generation = 0;
+        assert_eq!(
+            value.canonical_bytes(),
+            Err(ManifestError::ZeroArenaGeneration)
+        );
     }
 
     #[test]
