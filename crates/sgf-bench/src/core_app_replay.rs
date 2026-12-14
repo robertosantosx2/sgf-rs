@@ -156,6 +156,7 @@ mod tests {
             ))
         ));
     }
+
     #[test]
     fn paired_replay_is_repeatable_without_cross_invocation_state_leaks() {
         let replay = CoreAppReplay {
@@ -193,5 +194,4 @@ mod tests {
         assert_eq!(first.tiered.requests, 2);
         assert_eq!(first.prefix_frontiers.len(), 2);
     }
-
 }
