@@ -3,7 +3,7 @@
 
 pub mod events;
 pub mod identity;
-pub use events::{EventEnvelope, EventError, RuntimeEvent, EVENT_PROTOCOL_VERSION};
+pub use events::{EVENT_PROTOCOL_VERSION, EventEnvelope, EventError, RuntimeEvent};
 pub use identity::{
     CompatibilityManifest, DigestProvider, ManifestError, Parallelism, chained_prefix_digest,
 };
