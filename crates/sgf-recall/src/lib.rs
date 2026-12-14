@@ -6,7 +6,9 @@ use sgf_core::{MemoryRecord, SgfError};
 /// A scored record and its auditable lexical overlap.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RecallHit {
+    /// Identifier of the source record that was scored.
     pub record_id: u64,
+    /// Number of query terms found as case-insensitive substrings in the payload.
     pub score: usize,
 }
 
@@ -61,10 +63,15 @@ pub struct WriteSignals {
 /// Explicit weights and threshold for the independent write-gate heuristic.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WritePolicy {
+    /// Multiplier applied to the normalized surprisal signal.
     pub surprisal_weight: f32,
+    /// Multiplier applied to the normalized novelty signal.
     pub novelty_weight: f32,
+    /// Additive score bonus for an explicitly stated fact.
     pub explicit_fact_bonus: f32,
+    /// Additive score bonus when an entity/date/identifier signal is present.
     pub named_entity_bonus: f32,
+    /// Minimum score required for a `Store` decision.
     pub threshold: f32,
 }
 
@@ -83,27 +90,42 @@ impl Default for WritePolicy {
 /// Auditable reasons for a write decision.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WriteReason {
+    /// The candidate had a non-zero surprisal signal.
     Surprisal,
+    /// The candidate had a non-zero novelty signal.
     Novelty,
+    /// The candidate was explicitly marked as a fact.
     ExplicitFact,
+    /// The candidate included a named-entity signal.
     NamedEntity,
 }
 
 /// Result of evaluating a candidate for orbital persistence.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WriteDecision {
+    /// Persist the candidate because its score reached the configured threshold.
     Store {
+        /// Computed score used for the decision.
         score: f32,
+        /// Signals that contributed to the score.
         reasons: Vec<WriteReason>,
     },
+    /// Reject the candidate because it was marked sensitive.
     SkipSensitive,
+    /// Do not persist the candidate because its score was below the threshold.
     SkipBelowThreshold {
+        /// Computed score that did not reach the configured threshold.
         score: f32,
     },
 }
 
 impl WritePolicy {
     /// Evaluates a candidate. Sensitive content is rejected before scoring.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SgfError::InvalidInput`] if surprisal or novelty is outside [0, 1],
+    /// or if a policy weight or threshold is negative or non-finite.
     pub fn evaluate(self, signals: WriteSignals) -> Result<WriteDecision, SgfError> {
         let normalized = [signals.surprisal, signals.novelty];
         let weights = [
