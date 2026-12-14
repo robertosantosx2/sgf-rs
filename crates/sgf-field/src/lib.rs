@@ -823,6 +823,7 @@ mod tests {
                     == vec![1, 2]
         }));
     }
+
     #[test]
     fn multidimensional_replay_preserves_mass_provenance_and_vector_shapes() {
         let mut left = SemanticField::new(4, 3, 2, MergeWeights::default()).unwrap();
