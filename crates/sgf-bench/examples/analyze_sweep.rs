@@ -66,21 +66,23 @@ fn parse_row(line: &str, line_number: usize) -> Result<Row, String> {
         || row.resident_slots > row.key.slots
         || row.represented_tokens != row.key.tokens as u64
     {
-        return Err(format!("line {line_number}: inconsistent shape or slot counts"));
+        return Err(format!(
+            "line {line_number}: inconsistent shape or slot counts"
+        ));
     }
-    if [
-        row.compression_ratio,
-        row.max_abs_error,
-        row.mse,
-    ]
-    .iter()
-    .any(|value| !value.is_finite() || *value < 0.0)
+    if [row.compression_ratio, row.max_abs_error, row.mse]
+        .iter()
+        .any(|value| !value.is_finite() || *value < 0.0)
     {
-        return Err(format!("line {line_number}: metrics must be finite and non-negative"));
+        return Err(format!(
+            "line {line_number}: metrics must be finite and non-negative"
+        ));
     }
     let expected_ratio = row.key.tokens as f64 / row.resident_slots as f64;
     if (row.compression_ratio - expected_ratio).abs() > 1e-5 {
-        return Err(format!("line {line_number}: compression ratio does not match slot counts"));
+        return Err(format!(
+            "line {line_number}: compression ratio does not match slot counts"
+        ));
     }
     Ok(row)
 }
@@ -119,7 +121,9 @@ fn summarize<R: BufRead>(reader: R) -> Result<String, String> {
         let row = parse_row(&line, line_number)?;
         let identity = (row.key.clone(), row.replicate);
         if !seen.insert(identity) {
-            return Err(format!("line {line_number}: duplicate replicate for configuration"));
+            return Err(format!(
+                "line {line_number}: duplicate replicate for configuration"
+            ));
         }
         let paired_key = (
             row.key.tokens,
@@ -129,7 +133,9 @@ fn summarize<R: BufRead>(reader: R) -> Result<String, String> {
         );
         if let Some(seed) = paired_seeds.insert(paired_key, row.seed) {
             if seed != row.seed {
-                return Err(format!("line {line_number}: paired configurations use different seeds"));
+                return Err(format!(
+                    "line {line_number}: paired configurations use different seeds"
+                ));
             }
         }
         groups.entry(row.key.clone()).or_default().push(row);
@@ -196,7 +202,10 @@ mod tests {
     const HEADER: &str = "replicate,seed,tokens,dimension,slots,dispersion,weights,resident_slots,represented_tokens,compression_ratio,max_abs_error,mse";
 
     fn row(replicate: u64, seed: u64, slots: usize, weights: &str) -> String {
-        format!("{replicate},{seed},64,4,{slots},0.050000,{weights},{slots},64,{:.6},1.0e-2,2.0e-4", 64.0 / slots as f64)
+        format!(
+            "{replicate},{seed},64,4,{slots},0.050000,{weights},{slots},64,{:.6},1.0e-2,2.0e-4",
+            64.0 / slots as f64
+        )
     }
 
     #[test]
@@ -232,6 +241,10 @@ mod tests {
             row(0, 7, 4, "default"),
             row(0, 9, 16, "default"),
         );
-        assert!(summarize(csv.as_bytes()).unwrap_err().contains("different seeds"));
+        assert!(
+            summarize(csv.as_bytes())
+                .unwrap_err()
+                .contains("different seeds")
+        );
     }
 }
