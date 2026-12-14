@@ -99,7 +99,9 @@ pub fn generate_agentic_trace(seed: u64, config: SyntheticTraceConfig) -> Synthe
                 prompt.truncate(retained);
             }
             let suffix_limit = config.max_private_suffix_blocks as usize;
-            let current_suffix = prompt.len().saturating_sub(config.shared_prefix_blocks as usize);
+            let current_suffix = prompt
+                .len()
+                .saturating_sub(config.shared_prefix_blocks as usize);
             let target_suffix = if suffix_limit == 0 {
                 0
             } else if rewrote {
