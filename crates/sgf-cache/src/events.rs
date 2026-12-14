@@ -131,7 +131,7 @@ impl EventEnvelope {
             Some(expected) if self.arena_generation != expected => {
                 return Err(EventError::StaleArenaGeneration);
             }
-            None if !matches!(self.event, RuntimeEvent::RuntimeStarted { .. }) => {
+            None if !matches!(&self.event, RuntimeEvent::RuntimeStarted { .. }) => {
                 return Err(EventError::StaleArenaGeneration);
             }
             _ => {}
