@@ -1,6 +1,8 @@
 //! Dependency-free statistical summaries for paired benchmark experiments.
 #![forbid(unsafe_code)]
 
+use std::fmt;
+
 /// Descriptive statistics for a finite, non-empty sample.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SampleSummary {
@@ -44,11 +46,33 @@ pub enum StatisticsError {
     EmptySample,
     /// At least one observation is NaN or infinite.
     NonFiniteValue,
+    /// Finite observations produced an unrepresentable intermediate result.
+    NonFiniteResult,
     /// Paired samples have different lengths.
     LengthMismatch,
 }
 
+impl fmt::Display for StatisticsError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let message = match self {
+            Self::EmptySample => "benchmark sample is empty",
+            Self::NonFiniteValue => "benchmark sample contains a non-finite value",
+            Self::NonFiniteResult => "benchmark statistics exceed the finite f64 range",
+            Self::LengthMismatch => "paired benchmark samples have different lengths",
+        };
+        formatter.write_str(message)
+    }
+}
+
+impl std::error::Error for StatisticsError {}
+
 /// Computes descriptive statistics without external dependencies.
+///
+/// # Errors
+///
+/// Returns StatisticsError::EmptySample for an empty sample,
+/// StatisticsError::NonFiniteValue when an input is not finite, or
+/// StatisticsError::NonFiniteResult when a statistic cannot be represented as f64.
 pub fn summarize(samples: &[f64]) -> Result<SampleSummary, StatisticsError> {
     if samples.is_empty() {
         return Err(StatisticsError::EmptySample);
@@ -61,7 +85,14 @@ pub fn summarize(samples: &[f64]) -> Result<SampleSummary, StatisticsError> {
     sorted.sort_by(f64::total_cmp);
 
     let count = samples.len();
-    let mean = samples.iter().sum::<f64>() / count as f64;
+    let mean = samples
+        .iter()
+        .map(|value| value / count as f64)
+        .sum::<f64>();
+    if !mean.is_finite() {
+        return Err(StatisticsError::NonFiniteResult);
+    }
+
     let squared_deviation = samples
         .iter()
         .map(|value| {
@@ -74,10 +105,23 @@ pub fn summarize(samples: &[f64]) -> Result<SampleSummary, StatisticsError> {
     } else {
         0.0
     };
+    if !sample_std_dev.is_finite() {
+        return Err(StatisticsError::NonFiniteResult);
+    }
+
     let median = if count % 2 == 0 {
         sorted[count / 2 - 1] / 2.0 + sorted[count / 2] / 2.0
     } else {
         sorted[count / 2]
+    };
+    let coefficient_of_variation = if mean == 0.0 {
+        None
+    } else {
+        let value = sample_std_dev / mean.abs();
+        if !value.is_finite() {
+            return Err(StatisticsError::NonFiniteResult);
+        }
+        Some(value)
     };
 
     Ok(SampleSummary {
@@ -85,7 +129,7 @@ pub fn summarize(samples: &[f64]) -> Result<SampleSummary, StatisticsError> {
         mean,
         median,
         sample_std_dev,
-        coefficient_of_variation: (mean != 0.0).then_some(sample_std_dev / mean.abs()),
+        coefficient_of_variation,
         min: sorted[0],
         max: sorted[count - 1],
     })
@@ -96,6 +140,11 @@ pub fn summarize(samples: &[f64]) -> Result<SampleSummary, StatisticsError> {
 /// Pair order is significant: each baseline observation is compared with the candidate
 /// observation from the same seed, trace, or round. This helper does not infer causality
 /// or confidence intervals; callers must preserve the experimental pairing protocol.
+///
+/// # Errors
+///
+/// Returns StatisticsError::LengthMismatch when sample lengths differ and propagates
+/// empty, non-finite-input, or unrepresentable-result errors from summarize.
 pub fn compare_paired(
     baseline: &[f64],
     candidate: &[f64],
@@ -111,7 +160,11 @@ pub fn compare_paired(
     let mut ties = 0;
 
     for (before, after) in baseline.iter().zip(candidate) {
-        improvements.push(before - after);
+        let improvement = before - after;
+        if !improvement.is_finite() {
+            return Err(StatisticsError::NonFiniteResult);
+        }
+        improvements.push(improvement);
         match after.total_cmp(before) {
             std::cmp::Ordering::Less => candidate_wins += 1,
             std::cmp::Ordering::Greater => candidate_losses += 1,
@@ -157,6 +210,25 @@ mod tests {
         assert_eq!(
             summarize(&[-1.0, 1.0]).unwrap().coefficient_of_variation,
             None
+        );
+    }
+
+    #[test]
+    fn large_equal_values_keep_a_finite_mean() {
+        let summary = summarize(&[f64::MAX, f64::MAX]).unwrap();
+        assert_eq!(summary.mean, f64::MAX);
+        assert_eq!(summary.sample_std_dev, 0.0);
+    }
+
+    #[test]
+    fn rejects_unrepresentable_dispersion_and_pair_deltas() {
+        assert_eq!(
+            summarize(&[f64::MAX, -f64::MAX]),
+            Err(StatisticsError::NonFiniteResult)
+        );
+        assert_eq!(
+            compare_paired(&[f64::MAX], &[-f64::MAX]),
+            Err(StatisticsError::NonFiniteResult)
         );
     }
 
