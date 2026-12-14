@@ -1,6 +1,6 @@
 use sgf_cache::{
-    reachable_frontier, Digest, LogicalBlockId, NamespaceDigest, ReplicaLocation,
-    ResidencyDirectory, TransferPhase, TransferTxn,
+    Digest, LogicalBlockId, NamespaceDigest, ReplicaLocation, ResidencyDirectory, TransferPhase,
+    TransferTxn, reachable_frontier,
 };
 use std::collections::BTreeSet;
 
@@ -111,10 +111,7 @@ fn duplicate_reclamation_skips_pinned_replica() {
     directory.register(id, reclaimable.clone());
     assert!(directory.pin(id, pinned.clone()));
 
-    assert_eq!(
-        directory.reclaim_duplicate_hbm(&id),
-        Some(reclaimable)
-    );
+    assert_eq!(directory.reclaim_duplicate_hbm(&id), Some(reclaimable));
     assert_eq!(directory.get(&id).unwrap().replicas().count(), 1);
     assert!(!directory.evict_unpinned_replica(&id, &pinned));
     assert!(directory.unpin(&id, &pinned));
