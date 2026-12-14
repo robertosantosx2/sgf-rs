@@ -116,6 +116,8 @@ pub struct Victim {
     pub score: f64,
     /// True when this block belongs to a rewritten suffix.
     pub obsolete: bool,
+    /// True when this block belongs to the shared group rather than one private session.
+    pub shared: bool,
 }
 
 /// Rewrite-aware APP policy state. It ranks candidates; a cache manager performs eviction.
@@ -256,25 +258,26 @@ impl AdaptivePrefixPortfolio {
             return Some(Victim {
                 block: CachedBlock { identity: obsolete.identity, position: obsolete.position },
                 session: obsolete.session,
-                score: f64::INFINITY,
+                score: f64::MAX,
                 obsolete: true,
+                shared: false,
             });
         }
 
         let mut best: Option<Victim> = None;
         for candidate in private_candidates.iter().chain(shared_candidate.iter()) {
-            let (session, block, score) = match candidate {
+            let (session, block, score, shared) = match candidate {
                 EvictionCandidate::Private { session, block } => {
                     let Some(score) = self.private_tail_score(*session, block.position, now_request, now_ms) else {
                         continue;
                     };
-                    (*session, *block, score)
+                    (*session, *block, score, false)
                 }
                 EvictionCandidate::Shared { block, last_use_request } => {
-                    (0, *block, 1.0 + now_request.saturating_sub(*last_use_request) as f64)
+                    (0, *block, 1.0 + now_request.saturating_sub(*last_use_request) as f64, true)
                 }
             };
-            let candidate = Victim { block, session, score, obsolete: false };
+            let candidate = Victim { block, session, score, obsolete: false, shared };
             let replace = best.is_none_or(|current| {
                 candidate.score > current.score
                     || (candidate.score == current.score
