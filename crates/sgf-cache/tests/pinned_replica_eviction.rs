@@ -52,14 +52,6 @@ fn host() -> ReplicaLocation {
     }
 }
 
-fn hbm() -> ReplicaLocation {
-    ReplicaLocation::InstanceHbm {
-        instance: 0,
-        allocation: 8,
-        generation: GENERATION,
-    }
-}
-
 fn processor() -> RuntimeEventProcessor {
     let mut processor = RuntimeEventProcessor::new();
     processor
