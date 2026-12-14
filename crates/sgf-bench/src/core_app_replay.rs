@@ -156,4 +156,42 @@ mod tests {
             ))
         ));
     }
+
+    #[test]
+    fn paired_replay_is_repeatable_without_cross_invocation_state_leaks() {
+        let replay = CoreAppReplay {
+            core_trace: synthetic_transfer_trace(),
+            requests: vec![
+                AgenticRequest {
+                    instance: 0,
+                    session: 41,
+                    request_index: 1,
+                    monotonic_ms: 100,
+                    prompt: vec![10, 11, 12],
+                },
+                AgenticRequest {
+                    instance: 1,
+                    session: 42,
+                    request_index: 1,
+                    monotonic_ms: 200,
+                    prompt: vec![10, 13],
+                },
+            ],
+            tiered_config: TieredConfig {
+                local_capacity_blocks: 2,
+                host_capacity_blocks: 4,
+                peer_cost: 3,
+                host_cost: 8,
+                recompute_cost: 20,
+            },
+        };
+
+        let first = replay.replay().unwrap();
+        let second = replay.replay().unwrap();
+
+        assert_eq!(first, second);
+        assert_eq!(first.core.events, 11);
+        assert_eq!(first.tiered.requests, 2);
+        assert_eq!(first.prefix_frontiers.len(), 2);
+    }
 }
