@@ -531,7 +531,13 @@ mod tests {
         app.observe_request(7, 2, 200, &[10, 11]);
         let selected = app
             .select_victim(
-                &[],
+                &[EvictionCandidate::Private {
+                    session: 7,
+                    block: CachedBlock {
+                        identity: 13,
+                        position: 3,
+                    },
+                }],
                 Some(EvictionCandidate::Shared {
                     block: CachedBlock {
                         identity: 90,
