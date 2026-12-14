@@ -85,8 +85,7 @@ pub fn summarize(samples: &[f64]) -> Result<SampleSummary, StatisticsError> {
         mean,
         median,
         sample_std_dev,
-        coefficient_of_variation: (mean != 0.0)
-            .then_some(sample_std_dev / mean.abs()),
+        coefficient_of_variation: (mean != 0.0).then_some(sample_std_dev / mean.abs()),
         min: sorted[0],
         max: sorted[count - 1],
     })
