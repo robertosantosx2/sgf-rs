@@ -614,7 +614,6 @@ mod tests {
         assert_eq!(processor.metrics().events, 3);
     }
 
-
     #[test]
     fn stopped_runtime_can_restart_with_a_fresh_generation_and_sequence() {
         let mut processor = RuntimeEventProcessor::default();
