@@ -99,3 +99,21 @@ Any event transport must include ABI version, arena generation, request sequence
 - **L4 — opt-in native eviction:** request `sb_evict` through the scheduler owner after all lifetime tests pass.
 
 No stage has been implemented or run. LEONES CPU inference/context and AVX-VNNI results are not SGF cache integration evidence.
+
+## 9. Target-fork readiness: scheduler ABI is absent from the inspected fork main
+
+The user's fork was inspected separately:
+
+- `robertosantosx2/llm.asm` main tree: `677cd6c893ae884842c21d3776f44d4b0663148d`, 233 entries.
+- It contains `shared/transformer.asm`, but the inspected main tree does **not** contain `00-engine/runtime/scheduler/README.md`, `scheduler_abi.inc`, `radix.inc` or `scheduler.asm`.
+- Those scheduler files are present in official `alesha-pro/llm.asm` main at `80a76a9ee98e80dba5aaa426b2b756d37f1a7ec5`.
+
+The LEONES AVX-VNNI artifact records the historical upstream PR #112 head `46228fcf8f64b2086ac08c90ff467e8ea2b49fcd`; it does not establish that the current fork main contains the scheduler subsystem.
+
+This blocks a native scheduler adapter against the current fork main. Before coding, choose one of:
+
+1. identify a fork branch/commit that contains the paged scheduler and pin it;
+2. sync the required upstream scheduler into the fork through a separately reviewed PR; or
+3. target official upstream and coordinate the observer hook there.
+
+Until then, the adapter can only consume offline scheduler traces. Do not write NASM integration against ABI files absent from the target branch.
