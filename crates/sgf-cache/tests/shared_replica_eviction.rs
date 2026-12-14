@@ -46,27 +46,39 @@ fn block() -> LogicalBlockId {
 }
 
 fn host() -> ReplicaLocation {
-    ReplicaLocation::Host { object: 7, generation: GENERATION }
+    ReplicaLocation::Host {
+        object: 7,
+        generation: GENERATION,
+    }
 }
 
 fn hbm() -> ReplicaLocation {
-    ReplicaLocation::InstanceHbm { instance: 0, allocation: 8, generation: GENERATION }
+    ReplicaLocation::InstanceHbm {
+        instance: 0,
+        allocation: 8,
+        generation: GENERATION,
+    }
 }
 
 fn processor() -> RuntimeEventProcessor {
     let mut processor = RuntimeEventProcessor::new();
-    processor.apply(&EventEnvelope::new(
-        1,
-        GENERATION,
-        RuntimeEvent::RuntimeStarted { manifest: manifest() },
-    )).unwrap();
+    processor
+        .apply(&EventEnvelope::new(
+            1,
+            GENERATION,
+            RuntimeEvent::RuntimeStarted {
+                manifest: manifest(),
+            },
+        ))
+        .unwrap();
     processor
 }
 
 fn apply(processor: &mut RuntimeEventProcessor, sequence: u64, event: RuntimeEvent) {
-    processor.apply(&EventEnvelope::new(sequence, GENERATION, event)).unwrap();
+    processor
+        .apply(&EventEnvelope::new(sequence, GENERATION, event))
+        .unwrap();
 }
-
 #[test]
 fn evicting_one_replica_preserves_the_logical_block_and_other_copy() {
     let id = block();
@@ -74,18 +86,38 @@ fn evicting_one_replica_preserves_the_logical_block_and_other_copy() {
     let destination = hbm();
     let mut processor = processor();
 
-    apply(&mut processor, 2, RuntimeEvent::ReplicaPublished {
-        block: id, location: source.clone(),
-    });
-    apply(&mut processor, 3, RuntimeEvent::ReplicaPublished {
-        block: id, location: destination.clone(),
-    });
-    apply(&mut processor, 4, RuntimeEvent::EvictionProposed {
-        block: id, location: destination.clone(),
-    });
-    apply(&mut processor, 5, RuntimeEvent::EvictionCommitted {
-        block: id, location: destination.clone(),
-    });
+    apply(
+        &mut processor,
+        2,
+        RuntimeEvent::ReplicaPublished {
+            block: id,
+            location: source.clone(),
+        },
+    );
+    apply(
+        &mut processor,
+        3,
+        RuntimeEvent::ReplicaPublished {
+            block: id,
+            location: destination.clone(),
+        },
+    );
+    apply(
+        &mut processor,
+        4,
+        RuntimeEvent::EvictionProposed {
+            block: id,
+            location: destination.clone(),
+        },
+    );
+    apply(
+        &mut processor,
+        5,
+        RuntimeEvent::EvictionCommitted {
+            block: id,
+            location: destination.clone(),
+        },
+    );
 
     let metrics = processor.metrics();
     assert!(processor.contains_replica(&id, &source));
