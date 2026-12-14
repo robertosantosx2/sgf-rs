@@ -261,7 +261,6 @@ mod tests {
         ))
     }
 
-
     #[test]
     fn rejects_oversized_frame_before_allocating_body() {
         let path = path();
