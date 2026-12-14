@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod simulator;
+pub mod statistics;
 pub mod tiered;
 pub mod traces;
 
