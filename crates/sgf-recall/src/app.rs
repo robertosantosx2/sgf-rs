@@ -292,7 +292,7 @@ impl AdaptivePrefixPortfolio {
                     *block,
                     1.0 + now_request.saturating_sub(*last_use_request) as f64,
                     true,
-                )
+                ),
             };
             let candidate = Victim {
                 block,
