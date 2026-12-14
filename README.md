@@ -20,7 +20,7 @@ See [Architecture](docs/ARCHITECTURE.md), [Algorithm](docs/ALGORITHM.md), [Imple
 Rust toolchain: 1.96.1 (declared MSRV: 1.91). From the repository root:
 
 ```sh
-cargo fmt --all -- --check
+cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --locked
 cargo build --workspace --release --locked
