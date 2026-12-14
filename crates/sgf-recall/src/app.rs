@@ -247,6 +247,16 @@ impl AdaptivePrefixPortfolio {
         blocks
     }
 
+    /// Removes an identity from APP bookkeeping after the cache confirms it is no longer resident.
+    ///
+    /// This must be called only after the runtime has committed logical eviction of the block,
+    /// not when one redundant physical replica is reclaimed. It prevents an already-evicted
+    /// obsolete suffix from being proposed repeatedly.
+    pub fn forget_unresident(&mut self, identity: u64) {
+        self.obsolete.retain(|block| block.identity != identity);
+        self.shared.remove(&identity);
+    }
+
     /// Selects one eviction candidate using APP's obsolete/private/shared priority.
     ///
     /// Obsolete suffixes are always considered first, highest prompt position first.
@@ -480,6 +490,22 @@ mod tests {
             .unwrap();
         assert!(selected.obsolete);
         assert_eq!(selected.block.identity, 13);
+    }
+
+    #[test]
+    fn retired_obsolete_identity_is_not_selected_again() {
+        let mut app = AdaptivePrefixPortfolio::default();
+        app.observe_request(7, 1, 100, &[10, 11, 12, 13]);
+        app.observe_request(7, 2, 200, &[10, 11]);
+        assert_eq!(app.obsolete_candidates()[0].identity, 13);
+        app.forget_unresident(13);
+        assert_eq!(
+            app.obsolete_candidates()
+                .iter()
+                .map(|block| block.identity)
+                .collect::<Vec<_>>(),
+            vec![12]
+        );
     }
 
     #[test]
