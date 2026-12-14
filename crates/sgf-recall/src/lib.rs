@@ -245,7 +245,6 @@ mod tests {
         assert!(matches!(decision, WriteDecision::Store { .. }));
     }
 
-
     #[test]
     fn score_saturates_for_large_finite_policy_weights() {
         let policy = WritePolicy {
