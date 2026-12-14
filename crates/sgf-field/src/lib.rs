@@ -867,13 +867,7 @@ mod tests {
 
     #[test]
     fn repeated_extreme_merges_keep_centroids_and_variances_finite() {
-        let values = [
-            -f32::MAX,
-            -f32::MAX / 2.0,
-            0.0,
-            f32::MAX / 2.0,
-            f32::MAX,
-        ];
+        let values = [-f32::MAX, -f32::MAX / 2.0, 0.0, f32::MAX / 2.0, f32::MAX];
         let mut field = SemanticField::new(1, 1, 1, MergeWeights::default()).unwrap();
 
         for (index, value) in values.into_iter().enumerate() {
