@@ -83,11 +83,10 @@ impl ResidencyDirectory {
         let Some(entry) = self.entries.get_mut(id) else {
             return false;
         };
-        let removed = entry.replicas.remove(location);
-        if entry.is_empty() {
-            self.entries.remove(id);
+        if entry.replicas.len() <= 1 {
+            return false;
         }
-        removed
+        entry.replicas.remove(location)
     }
 
     /// Removes a redundant HBM replica before any host or last-copy replica.
@@ -231,6 +230,8 @@ mod tests {
         assert_eq!(directory.logical_blocks(), 1);
         assert_eq!(directory.get(&key).unwrap().replicas().count(), 2);
         assert_eq!(directory.reclaim_duplicate_hbm(&key), Some(first));
+        assert_eq!(directory.get(&key).unwrap().replicas().count(), 1);
+        assert!(!directory.remove_generation(&key, &second));
         assert_eq!(directory.get(&key).unwrap().replicas().count(), 1);
     }
 
