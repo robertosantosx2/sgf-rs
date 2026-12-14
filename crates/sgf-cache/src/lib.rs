@@ -1,7 +1,9 @@
 //! Exact-KV identity, global residency directory and safe transfer transitions.
 #![forbid(unsafe_code)]
 
+pub mod events;
 pub mod identity;
+pub use events::{EVENT_PROTOCOL_VERSION, EventEnvelope, EventError, RuntimeEvent};
 pub use identity::{
     CompatibilityManifest, DigestProvider, ManifestError, Parallelism, chained_prefix_digest,
 };
