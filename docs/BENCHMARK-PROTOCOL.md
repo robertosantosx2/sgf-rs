@@ -39,3 +39,25 @@ Use the same model weights, tokenizer, prompts, positions, masks and hardware fo
 4. SGF-RS adapter.
 
 Report per-layer/per-head layout, RoPE policy, GQA/MQA behavior, hybrid attention coverage, peak RAM/VRAM, TTFT, prefill/decode, recall latency, exact-match retrieval and answer quality. Synthetic vector parity does not establish model-level equivalence.
+
+## Reproducible parameter sweep
+
+Run the deterministic synthetic matrix with:
+
+```sh
+cargo run --release -p sgf-bench --example sweep > sgf-field-sweep.csv
+```
+
+The example uses a fixed 64-bit seed derived from token count, vector dimension and dispersion. It emits one CSV row per configuration and does not require external crates or network access. The current matrix covers:
+
+- 64 and 256 observations;
+- key/value dimensions 4 and 16;
+- slot budgets 4, 16 and 64;
+- low and high key dispersion (0.05 and 1.0);
+- default and position-heavy merge-weight profiles.
+
+Each row records the seed, input shape, configured and observed resident slots, represented observations, compression ratio, maximum absolute output error and mean squared output error. A budget larger than the input naturally produces no compression; retain those rows as controls rather than discarding them.
+
+The generator uses a deterministic local PRNG and eight repeating key clusters. Values and query vectors are generated from the same seed for all slot/weight configurations of a given input shape, so comparisons within a workload use identical inputs. The CSV is the experiment artifact; record the source commit alongside it when publishing results.
+
+This sweep characterizes only the current vector-field heuristic under a controlled synthetic workload. It does not measure runtime memory, GPU use, throughput, long-context behavior, retrieval quality or language-model answer quality. Do not extrapolate these CSV results to model-level SGF performance.
