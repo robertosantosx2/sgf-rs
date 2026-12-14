@@ -262,6 +262,35 @@ mod tests {
     }
 
     #[test]
+    fn rejects_oversized_frame_before_allocating_body() {
+        let path = path();
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend_from_slice(&((MAX_FIELD + 1025) as u32).to_le_bytes());
+        std::fs::write(&path, bytes).unwrap();
+
+        assert!(matches!(
+            OrbitalStore::open(&path),
+            Err(SgfError::CorruptData("frame exceeds maximum size"))
+        ));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_empty_frame_body_as_corrupt_data() {
+        let path = path();
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        bytes.extend_from_slice(&checksum32(&[]).to_le_bytes());
+        std::fs::write(&path, bytes).unwrap();
+
+        assert!(matches!(
+            OrbitalStore::open(&path),
+            Err(SgfError::CorruptData("truncated record field"))
+        ));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn round_trip_and_reopen() {
         let path = path();
         let record = MemoryRecord::exact_source(
