@@ -96,7 +96,22 @@ pub struct ObsoleteBlock {
     pub position: usize,
 }
 
-/// Victim candidate emitted by the policy.
+/// Candidate from the shared-group LRU or a private session tail.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EvictionCandidate {
+    /// A block owned by one session's private prefix.
+    Private {
+        session: SessionKey,
+        block: CachedBlock,
+    },
+    /// A shared block and its last global request-use index.
+    Shared {
+        block: CachedBlock,
+        last_use_request: u64,
+    },
+}
+
+/// Selected eviction candidate and its policy score.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Victim {
     /// Block selected for eviction.
@@ -107,6 +122,8 @@ pub struct Victim {
     pub score: f64,
     /// True when this block belongs to a rewritten suffix.
     pub obsolete: bool,
+    /// True when this block belongs to the shared group rather than one private session.
+    pub shared: bool,
 }
 
 /// Rewrite-aware APP policy state. It ranks candidates; a cache manager performs eviction.
@@ -228,6 +245,73 @@ impl AdaptivePrefixPortfolio {
             )
         });
         blocks
+    }
+
+    /// Selects one eviction candidate using APP's obsolete/private/shared priority.
+    ///
+    /// Obsolete suffixes are always considered first, highest prompt position first.
+    /// Otherwise the largest private-tail score competes with the shared-group LRU age.
+    /// Equal scores use a stable identity/session tie-break.
+    #[must_use]
+    pub fn select_victim(
+        &self,
+        private_candidates: &[EvictionCandidate],
+        shared_candidate: Option<EvictionCandidate>,
+        now_request: u64,
+        now_ms: u64,
+    ) -> Option<Victim> {
+        if let Some(obsolete) = self.obsolete_candidates().first() {
+            return Some(Victim {
+                block: CachedBlock {
+                    identity: obsolete.identity,
+                    position: obsolete.position,
+                },
+                session: obsolete.session,
+                score: f64::MAX,
+                obsolete: true,
+                shared: false,
+            });
+        }
+
+        let mut best: Option<Victim> = None;
+        for candidate in private_candidates.iter().chain(shared_candidate.iter()) {
+            let (session, block, score, shared) = match candidate {
+                EvictionCandidate::Private { session, block } => {
+                    let Some(score) =
+                        self.private_tail_score(*session, block.position, now_request, now_ms)
+                    else {
+                        continue;
+                    };
+                    (*session, *block, score, false)
+                }
+                EvictionCandidate::Shared {
+                    block,
+                    last_use_request,
+                } => (
+                    0,
+                    *block,
+                    1.0 + now_request.saturating_sub(*last_use_request) as f64,
+                    true,
+                ),
+            };
+            let candidate = Victim {
+                block,
+                session,
+                score,
+                obsolete: false,
+                shared,
+            };
+            let replace = best.is_none_or(|current| {
+                candidate.score > current.score
+                    || (candidate.score == current.score
+                        && (candidate.block.identity, candidate.session)
+                            < (current.block.identity, current.session))
+            });
+            if replace {
+                best = Some(candidate);
+            }
+        }
+        best
     }
 
     /// Selects the APP model using deterministic discounted shadow rewards.
@@ -373,6 +457,57 @@ mod tests {
         app.observe_request(7, 2, 200, &[1, 2, 3, 4, 5, 6, 7, 8]);
         let score = app.private_tail_score(7, 7, 10, 500).unwrap();
         assert!(score.is_finite() && score >= 0.0);
+    }
+
+    #[test]
+    fn obsolete_suffix_precedes_private_and_shared_candidates() {
+        let mut app = AdaptivePrefixPortfolio::default();
+        app.observe_request(7, 1, 100, &[10, 11, 12, 13]);
+        app.observe_request(7, 2, 200, &[10, 11]);
+        let selected = app
+            .select_victim(
+                &[],
+                Some(EvictionCandidate::Shared {
+                    block: CachedBlock {
+                        identity: 90,
+                        position: 0,
+                    },
+                    last_use_request: 1,
+                }),
+                100,
+                10_000,
+            )
+            .unwrap();
+        assert!(selected.obsolete);
+        assert_eq!(selected.block.identity, 13);
+    }
+
+    #[test]
+    fn private_tail_competes_with_shared_lru_by_score() {
+        let mut app = AdaptivePrefixPortfolio::default();
+        app.observe_request(1, 1, 100, &[1, 2, 3, 4, 5, 6, 7, 8]);
+        app.observe_request(1, 2, 200, &[1, 2, 3, 4, 5, 6, 7, 8]);
+        let selected = app
+            .select_victim(
+                &[EvictionCandidate::Private {
+                    session: 1,
+                    block: CachedBlock {
+                        identity: 8,
+                        position: 7,
+                    },
+                }],
+                Some(EvictionCandidate::Shared {
+                    block: CachedBlock {
+                        identity: 99,
+                        position: 0,
+                    },
+                    last_use_request: 1,
+                }),
+                100,
+                10_000,
+            )
+            .unwrap();
+        assert_eq!(selected.block.identity, 99);
     }
 
     #[test]
