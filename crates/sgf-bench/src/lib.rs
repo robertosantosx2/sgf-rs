@@ -7,14 +7,18 @@ use sgf_field::RecentWindow;
 /// Summary of memory retained by the exact-window baseline.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WindowMetrics {
+    /// Number of records currently retained in the recent window.
     pub records: usize,
+    /// Sum of retained payload lengths, excluding allocator/container overhead.
     pub payload_bytes: usize,
 }
 
 /// Error metrics comparing an approximate output with a reference output.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AttentionError {
+    /// Largest absolute component-wise difference between reference and candidate.
     pub max_absolute_error: f64,
+    /// Mean of squared component-wise differences between reference and candidate.
     pub mean_squared_error: f64,
 }
 
@@ -34,6 +38,11 @@ pub fn source_bytes(records: &[MemoryRecord]) -> usize {
 }
 
 /// Computes full, uncompressed softmax attention for small synthetic vector workloads.
+///
+/// # Errors
+///
+/// Returns [`SgfError::InvalidInput`] if the inputs are empty or misaligned, vector
+/// dimensions differ, an input is non-finite, or the softmax normalization is invalid.
 pub fn full_attention(
     query: &[f32],
     keys: &[Vec<f32>],
@@ -96,6 +105,11 @@ pub fn full_attention(
 }
 
 /// Computes max absolute error and mean squared error for equal-length vectors.
+///
+/// # Errors
+///
+/// Returns [`SgfError::InvalidInput`] if either vector is empty, their lengths differ,
+/// or any component is non-finite.
 pub fn attention_error(reference: &[f32], candidate: &[f32]) -> Result<AttentionError, SgfError> {
     if reference.is_empty() || reference.len() != candidate.len() {
         return Err(SgfError::InvalidInput(

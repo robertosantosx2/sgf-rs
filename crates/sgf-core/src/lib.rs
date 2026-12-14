@@ -9,6 +9,11 @@ pub struct SessionId(String);
 
 impl SessionId {
     /// Creates an identifier after validating that it is non-empty and bounded.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SgfError::InvalidInput`] if the identifier is empty, exceeds 256 bytes,
+    /// or contains a control character.
     pub fn new(value: impl Into<String>) -> Result<Self, SgfError> {
         let value = value.into();
         if value.is_empty() || value.len() > 256 || value.chars().any(char::is_control) {
@@ -51,6 +56,10 @@ pub struct TokenRange {
 
 impl TokenRange {
     /// Creates a non-empty range.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SgfError::InvalidInput`] if `start` is greater than or equal to `end`.
     pub fn new(start: TokenPosition, end: TokenPosition) -> Result<Self, SgfError> {
         if start >= end {
             return Err(SgfError::InvalidInput("token range must be non-empty"));
@@ -80,24 +89,36 @@ impl TokenRange {
 /// Fidelity class; approximate representations must never masquerade as originals.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Fidelity {
+    /// Original source payload, retained without lossy transformation.
     ExactSource,
+    /// Exact key/value tensors restored from an authoritative runtime source.
     ExactKv,
+    /// Key/value state reconstructed approximately rather than restored exactly.
     ApproxReconstructed,
+    /// A semantic representation that does not preserve exact source or KV state.
     SemanticSummary,
 }
 
 /// An immutable source record with provenance.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MemoryRecord {
+    /// Stable record identifier within the owning store or application namespace.
     pub id: u64,
+    /// Conversation or memory stream that produced this record.
     pub session: SessionId,
+    /// Half-open source token range represented by this payload.
     pub range: TokenRange,
+    /// Exact stored bytes for the record; interpretation is defined by the caller.
     pub payload: Vec<u8>,
+    /// Declared fidelity; approximate data must not be presented as exact source or KV.
     pub fidelity: Fidelity,
 }
 
 impl MemoryRecord {
     /// Constructs an exact source record.
+    ///
+    /// The caller is responsible for ensuring that `payload` is the original source
+    /// representation corresponding to `range`.
     pub fn exact_source(id: u64, session: SessionId, range: TokenRange, payload: Vec<u8>) -> Self {
         Self {
             id,
