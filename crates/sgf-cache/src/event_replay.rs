@@ -27,6 +27,8 @@ pub enum EventReplayError {
     DuplicateSession,
     /// An event references a replica that is not registered.
     UnknownReplica,
+    /// A physical replica belongs to a different arena generation.
+    StaleReplicaGeneration,
     /// A pin release has no matching acquired pin.
     UnknownPin,
     /// An eviction proposal targets a pinned replica.
@@ -56,6 +58,7 @@ impl std::fmt::Display for EventReplayError {
             Self::UnknownSession => "event references an unknown session",
             Self::DuplicateSession => "session identifier is already open",
             Self::UnknownReplica => "event references an unknown replica",
+            Self::StaleReplicaGeneration => "replica belongs to a different arena generation",
             Self::UnknownPin => "pin release has no matching acquired pin",
             Self::PinnedReplica => "pinned replica cannot be selected for eviction",
             Self::DuplicateTransfer => "transfer identifier is already active",
@@ -149,6 +152,12 @@ impl RuntimeEventProcessor {
         envelope
             .validate(self.generation, self.last_sequence)
             .map_err(EventReplayError::InvalidEnvelope)?;
+
+        if let Some(location) = event_replica_location(&envelope.event)
+            && location_generation(location) != envelope.arena_generation
+        {
+            return Err(EventReplayError::StaleReplicaGeneration);
+        }
 
         match &envelope.event {
             RuntimeEvent::RuntimeStarted { manifest } => {
@@ -335,6 +344,18 @@ impl RuntimeEventProcessor {
         self.counters.active_sessions = self.sessions.len();
         self.counters.active_transfers = self.transfers.len();
         self.counters.active_pins = self.pins.values().map(|count| u64::from(*count)).sum();
+    }
+}
+
+fn event_replica_location(event: &RuntimeEvent) -> Option<&ReplicaLocation> {
+    match event {
+        RuntimeEvent::ReplicaPublished { location, .. }
+        | RuntimeEvent::PinAcquired { location, .. }
+        | RuntimeEvent::PinReleased { location, .. }
+        | RuntimeEvent::EvictionProposed { location, .. }
+        | RuntimeEvent::EvictionCommitted { location, .. } => Some(location),
+        RuntimeEvent::TransferStarted { source, .. } => Some(source),
+        _ => None,
     }
 }
 
@@ -612,6 +633,50 @@ mod tests {
         );
         assert!(processor.contains_replica(&id, &location));
         assert_eq!(processor.metrics().events, 3);
+    }
+
+    #[test]
+    fn stale_replica_generations_are_rejected_before_directory_or_sequence_mutation() {
+        let mut processor = RuntimeEventProcessor::default();
+        started(&mut processor);
+        let id = block();
+        let stale = host(8);
+
+        assert_eq!(
+            processor.apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: stale.clone(),
+                },
+            )),
+            Err(EventReplayError::StaleReplicaGeneration)
+        );
+        assert!(!processor.contains_replica(&id, &stale));
+        assert_eq!(processor.metrics().events, 1);
+
+        let current = host(9);
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: current.clone(),
+                },
+            ))
+            .unwrap();
+        assert_eq!(
+            processor.apply(&event(
+                3,
+                RuntimeEvent::PinAcquired {
+                    block: id,
+                    location: stale,
+                },
+            )),
+            Err(EventReplayError::StaleReplicaGeneration)
+        );
+        assert_eq!(processor.metrics().events, 2);
+        assert_eq!(processor.metrics().active_pins, 0);
     }
 
     #[test]
