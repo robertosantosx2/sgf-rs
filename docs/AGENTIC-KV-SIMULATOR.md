@@ -108,10 +108,10 @@ The function returns per-tier counters and final local/host occupancy for both p
 ## What these simulators do not prove
 
 - No real Codex, OpenHands, SWE-agent or CATraces trace has been imported or replayed.
-- APP is integrated with the tiered simulator for synthetic policy replay, but the CoRE directory and transfer transactions are not yet wired into that event engine.
+- APP is integrated with the tiered simulator for synthetic policy replay. A separate deterministic CoRE event replay harness now validates session, pin, transfer and eviction ordering against the in-memory directory; it is not yet composed with the tiered policy simulator.
 - No actual KV tensors, model adapters, RoPE, GQA/MQA layout or GPU operations are present.
 - No transfer overlap, network topology, directory RPC, concurrency, bytes-per-block or measured serving latency is modeled.
 - No TTFT, throughput, memory-byte or model-quality claim can be derived from these block counters or abstract costs.
 - Paper-reported results remain external and unreproduced.
 
-Next research gate: integrate CoRE directory generations and pin-aware transfer state into the tiered event engine, add event-order and transfer-failure property tests, then evaluate legally redistributable real traces before considering runtime integration.
+Next research gate: compose the CoRE event replay processor with the tiered event engine, add cross-model event-order and transfer-failure property tests, then evaluate legally redistributable real traces before considering runtime integration.
