@@ -307,4 +307,33 @@ mod tests {
                 - result.per_instance_lru.prefix_hit_blocks as i64
         );
     }
+
+    #[test]
+    fn zero_session_trace_replays_as_an_empty_paired_experiment() {
+        let trace = generate_agentic_trace(
+            2026,
+            SyntheticTraceConfig {
+                sessions: 0,
+                requests_per_session: 12,
+                shared_prefix_blocks: 3,
+                max_private_suffix_blocks: 8,
+                instances: 2,
+                rewrite_every: 3,
+            },
+        );
+        let config = TieredConfig {
+            local_capacity_blocks: 8,
+            host_capacity_blocks: 32,
+            peer_cost: 3,
+            host_cost: 8,
+            recompute_cost: 20,
+        };
+
+        assert!(trace.requests.is_empty());
+        let result = compare_lru_and_app_tiered(&trace, config);
+        assert_eq!(result.lru.requests, 0);
+        assert_eq!(result.app.requests, 0);
+        assert_eq!(result.lru_occupancy, (0, 0));
+        assert_eq!(result.app_occupancy, (0, 0));
+    }
 }
