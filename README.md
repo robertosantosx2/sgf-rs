@@ -17,7 +17,7 @@ All contributions MUST follow [Beautiful Rust](https://github.com/morganlinton/B
 - `sgf-bench`: synthetic full-attention reference and approximation-error metrics.
 - `sgf-cli`: command-line ingest and store inspection.
 
-See [Architecture](docs/ARCHITECTURE.md), [Algorithm](docs/ALGORITHM.md), [Implementation status](IMPLEMENTATION-STATUS.md), and the [research review](research/ALGORITHM-REVIEW.md).
+See [Architecture](docs/ARCHITECTURE.md), [Algorithm](docs/ALGORITHM.md), [Implementation status](IMPLEMENTATION-STATUS.md), and the [research review](research/ALGORITHM-REVIEW.md). The multi-instance agentic KV work is tracked in the [CoRE/APP paper review](research/CORE-APP-REVIEW.md), [residency control-plane design](docs/MULTI-INSTANCE-KV-RESIDENCY.md), [adaptive eviction specification](docs/ADAPTIVE-PREFIX-PORTFOLIO.md), and [trace benchmark plan](docs/AGENTIC-KV-TRACE-BENCHMARK.md).
 
 ## Build and test
 
