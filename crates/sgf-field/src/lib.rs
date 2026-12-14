@@ -224,7 +224,7 @@ pub struct MergeEvent {
     pub right_mass: u64,
     /// Total observation count represented by the merged well.
     pub merged_mass: u64,
-    /// Heuristic merge cost evaluated before the merge.
+    /// Finite heuristic merge cost evaluated before the merge; overflow saturates at `f64::MAX`.
     pub cost: f64,
 }
 
@@ -429,14 +429,15 @@ impl SemanticField {
             + left
                 .representative_position
                 .max(right.representative_position) as f64;
-        self.weights.key_distance * key_distance
+        let cost = self.weights.key_distance * key_distance
             + self.weights.value_distance * value_distance
             + self.weights.accumulated_dispersion
                 * (left.key_variance
                     + right.key_variance
                     + left.value_variance
                     + right.value_variance)
-            + self.weights.relative_position_gap * (position_gap / position_scale)
+            + self.weights.relative_position_gap * (position_gap / position_scale);
+        if cost.is_finite() { cost } else { f64::MAX }
     }
 
     fn merge_pair(
@@ -703,6 +704,39 @@ mod tests {
                     .all(|well| well.mass() as usize == well.provenance().len())
             );
         }
+    }
+
+    #[test]
+    fn merge_cost_saturates_instead_of_returning_infinity() {
+        let weights = MergeWeights {
+            key_distance: f64::MAX,
+            value_distance: 0.0,
+            accumulated_dispersion: 0.0,
+            relative_position_gap: 0.0,
+        };
+        let mut field = SemanticField::new(1, 1, 1, weights).unwrap();
+        field.ingest(observation(1, 0, -f32::MAX, 1.0)).unwrap();
+        let event = field
+            .ingest(observation(2, 1, f32::MAX, 2.0))
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(event.cost, f64::MAX);
+        assert!(event.cost.is_finite());
+    }
+
+    #[test]
+    fn attention_remains_finite_for_extreme_finite_vectors() {
+        let mut field = SemanticField::new(2, 1, 1, MergeWeights::default()).unwrap();
+        field.ingest(observation(1, 0, f32::MAX, f32::MAX)).unwrap();
+        field
+            .ingest(observation(2, 1, -f32::MAX, -f32::MAX))
+            .unwrap();
+
+        let output = field.attend(&[f32::MAX]).unwrap();
+
+        assert!(output[0].is_finite());
+        assert!(output[0] > 0.0);
     }
 
     #[test]
