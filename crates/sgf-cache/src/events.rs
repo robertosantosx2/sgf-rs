@@ -25,7 +25,9 @@ pub struct EventEnvelope {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RuntimeEvent {
     /// Runtime is ready and declares its exact compatibility manifest.
-    RuntimeStarted { manifest: Box<CompatibilityManifest> },
+    RuntimeStarted {
+        manifest: Box<CompatibilityManifest>,
+    },
     /// A request session becomes visible to the policy layer.
     SessionOpened { session_id: String },
     /// A prompt and its canonical exact-prefix identities were observed.
