@@ -487,16 +487,18 @@ impl TieredCache {
             }
         }
         let shared_candidate =
-            shared.map(|(_, identity, last_use_request)| EvictionCandidate::Shared {
-                block: CachedBlock {
-                    identity,
-                    position: self
-                        .host
-                        .get(&identity)
-                        .map_or(0, |resident| resident.position),
+            shared.map(
+                |(_, identity, last_use_request)| EvictionCandidate::Shared {
+                    block: CachedBlock {
+                        identity,
+                        position: self
+                            .host
+                            .get(&identity)
+                            .map_or(0, |resident| resident.position),
+                    },
+                    last_use_request,
                 },
-                last_use_request,
-            });
+            );
         self.app
             .select_victim(
                 &private,
