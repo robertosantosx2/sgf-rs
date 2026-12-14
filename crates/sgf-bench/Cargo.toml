@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+sgf-cache = { path = "../sgf-cache" }
 sgf-core = { path = "../sgf-core" }
 sgf-field = { path = "../sgf-field" }
 sgf-recall = { path = "../sgf-recall" }
