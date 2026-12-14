@@ -1,6 +1,6 @@
 # Agentic KV cache trace benchmark plan
 
-**Status:** benchmark protocol only. No trace importer, simulator or serving benchmark is implemented by this document.
+**Status:** benchmark protocol plus partial deterministic simulator components. No real-trace importer or serving benchmark is implemented.
 
 ## Research question
 
@@ -42,13 +42,15 @@ Do not combine CoRE mechanisms in a way that removes the only globally reachable
 
 ## Simulator stages
 
-**Stage 1 — abstract deterministic model:** blocks are opaque IDs with unit capacity; model per-instance HBM, shared host, active pins, directory, transfers, session prompt lineage, and request interleaving. No tensors or model claims.
+**Stage 1 — abstract deterministic model (implemented):** `sgf-bench::simulator` replays opaque block IDs with unit capacity and compares independent per-instance LRU with a coordinated global logical-residency pool. It enforces prefix-closed hits and reports abstract block counts.
 
-**Stage 2 — realistic capacity/transfer model:** bytes per block derived from a declared model/runtime manifest; separate local, peer, host and recompute latency distributions; include directory RPC and transfer setup costs.
+**Stage 2 — tiered capacity/transfer model (partial):** `sgf-bench::tiered` models local HBM, peer HBM and shared host blocks, local/host LRU, peer/host promotion, host drop after successful local promotion, duplicate-HBM-first reclamation and caller-supplied abstract cost units. It does not derive bytes per block from a model manifest and does not model network topology, directory RPC, overlap, concurrency or measured latency.
 
-**Stage 3 — trace replay:** replay each trace at fixed concurrency and multiple instance counts/capacities. Keep scheduler assignment identical across policies, then run a separate affinity experiment.
+**Stage 3 — trace replay (partial):** `sgf-bench::traces` generates deterministic synthetic interleaved sessions with shared prefixes, private suffix growth, periodic rewrites, short output lengths and think-time metadata. Paired replay currently compares the single-pool LRU and coordinated policies only. There is no real-trace importer and APP/tiered policies are not yet combined in one replay engine.
 
-**Stage 4 — runtime integration:** only after simulator correctness, use a supported vLLM connector/Mooncake configuration and instrument actual TTFT, transfer, prefill and cache accounting. Runtime integration is out of scope until separate adapter review.
+**Stage 4 — runtime integration (not implemented):** only after simulator correctness, use a supported vLLM connector/Mooncake configuration and instrument actual TTFT, transfer, prefill and cache accounting. Runtime integration is out of scope until separate adapter review.
+
+See [Agentic KV simulator usage](AGENTIC-KV-SIMULATOR.md) for exact APIs and reproducible test commands.
 
 ## Metrics
 

@@ -13,12 +13,12 @@ All contributions MUST follow [Beautiful Rust](https://github.com/morganlinton/B
 - `sgf-core`: validated domain types, ranges, provenance and fidelity labels.
 - `sgf-field`: bounded recent window and fixed-capacity vector semantic field.
 - `sgf-store`: append-only exact-source persistence with versioned framing and corruption checks.
-- `sgf-recall`: deterministic lexical recall baseline, configurable write policy, and initial rewrite-aware APP eviction policy.
-- `sgf-cache`: exact-KV logical block identities, replica directory and generation-fenced transfer primitives (abstract control-plane model).
-- `sgf-bench`: synthetic full-attention reference, approximation-error metrics and deterministic multi-instance prefix-cache simulator.
+- `sgf-recall`: deterministic lexical recall baseline, configurable write policy, and an initial rewrite-aware APP victim-selection policy.
+- `sgf-cache`: exact-KV logical block identities, in-process replica directory, pin-aware reclamation and source-pinned transfer commit primitives.
+- `sgf-bench`: synthetic attention reference, single-pool and three-tier residency simulators, deterministic agentic trace generator and paired LRU/coordinated replay.
 - `sgf-cli`: command-line ingest and store inspection.
 
-See [Architecture](docs/ARCHITECTURE.md), [Algorithm](docs/ALGORITHM.md), [Implementation status](IMPLEMENTATION-STATUS.md), and the [research review](research/ALGORITHM-REVIEW.md). The multi-instance agentic KV work is tracked in the [CoRE/APP paper review](research/CORE-APP-REVIEW.md), [residency control-plane design](docs/MULTI-INSTANCE-KV-RESIDENCY.md), [adaptive eviction specification](docs/ADAPTIVE-PREFIX-PORTFOLIO.md), and [trace benchmark plan](docs/AGENTIC-KV-TRACE-BENCHMARK.md).
+See [Architecture](docs/ARCHITECTURE.md), [Algorithm](docs/ALGORITHM.md), [Implementation status](IMPLEMENTATION-STATUS.md), and the [research review](research/ALGORITHM-REVIEW.md). The multi-instance agentic KV work is tracked in the [CoRE/APP paper review](research/CORE-APP-REVIEW.md), [residency control-plane design](docs/MULTI-INSTANCE-KV-RESIDENCY.md), [adaptive eviction specification](docs/ADAPTIVE-PREFIX-PORTFOLIO.md), and [trace benchmark plan](docs/AGENTIC-KV-TRACE-BENCHMARK.md), and the [simulator usage and evidence boundary](docs/AGENTIC-KV-SIMULATOR.md).
 
 ## Build and test
 
