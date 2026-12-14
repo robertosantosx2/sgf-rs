@@ -100,9 +100,15 @@ pub struct ObsoleteBlock {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EvictionCandidate {
     /// A block owned by one session's private prefix.
-    Private { session: SessionKey, block: CachedBlock },
+    Private {
+        session: SessionKey,
+        block: CachedBlock,
+    },
     /// A shared block and its last global request-use index.
-    Shared { block: CachedBlock, last_use_request: u64 },
+    Shared {
+        block: CachedBlock,
+        last_use_request: u64,
+    },
 }
 
 /// Selected eviction candidate and its policy score.
@@ -256,7 +262,10 @@ impl AdaptivePrefixPortfolio {
     ) -> Option<Victim> {
         if let Some(obsolete) = self.obsolete_candidates().first() {
             return Some(Victim {
-                block: CachedBlock { identity: obsolete.identity, position: obsolete.position },
+                block: CachedBlock {
+                    identity: obsolete.identity,
+                    position: obsolete.position,
+                },
                 session: obsolete.session,
                 score: f64::MAX,
                 obsolete: true,
@@ -268,16 +277,30 @@ impl AdaptivePrefixPortfolio {
         for candidate in private_candidates.iter().chain(shared_candidate.iter()) {
             let (session, block, score, shared) = match candidate {
                 EvictionCandidate::Private { session, block } => {
-                    let Some(score) = self.private_tail_score(*session, block.position, now_request, now_ms) else {
+                    let Some(score) =
+                        self.private_tail_score(*session, block.position, now_request, now_ms)
+                    else {
                         continue;
                     };
                     (*session, *block, score, false)
                 }
-                EvictionCandidate::Shared { block, last_use_request } => {
-                    (0, *block, 1.0 + now_request.saturating_sub(*last_use_request) as f64, true)
-                }
+                EvictionCandidate::Shared {
+                    block,
+                    last_use_request,
+                } => (
+                    0,
+                    *block,
+                    1.0 + now_request.saturating_sub(*last_use_request) as f64,
+                    true,
+                )
             };
-            let candidate = Victim { block, session, score, obsolete: false, shared };
+            let candidate = Victim {
+                block,
+                session,
+                score,
+                obsolete: false,
+                shared,
+            };
             let replace = best.is_none_or(|current| {
                 candidate.score > current.score
                     || (candidate.score == current.score
@@ -441,9 +464,20 @@ mod tests {
         let mut app = AdaptivePrefixPortfolio::default();
         app.observe_request(7, 1, 100, &[10, 11, 12, 13]);
         app.observe_request(7, 2, 200, &[10, 11]);
-        let selected = app.select_victim(&[], Some(EvictionCandidate::Shared {
-            block: CachedBlock { identity: 90, position: 0 }, last_use_request: 1,
-        }), 100, 10_000).unwrap();
+        let selected = app
+            .select_victim(
+                &[],
+                Some(EvictionCandidate::Shared {
+                    block: CachedBlock {
+                        identity: 90,
+                        position: 0,
+                    },
+                    last_use_request: 1,
+                }),
+                100,
+                10_000,
+            )
+            .unwrap();
         assert!(selected.obsolete);
         assert_eq!(selected.block.identity, 13);
     }
@@ -453,12 +487,26 @@ mod tests {
         let mut app = AdaptivePrefixPortfolio::default();
         app.observe_request(1, 1, 100, &[1, 2, 3, 4, 5, 6, 7, 8]);
         app.observe_request(1, 2, 200, &[1, 2, 3, 4, 5, 6, 7, 8]);
-        let selected = app.select_victim(
-            &[EvictionCandidate::Private { session: 1, block: CachedBlock { identity: 8, position: 7 } }],
-            Some(EvictionCandidate::Shared { block: CachedBlock { identity: 99, position: 0 }, last_use_request: 1 }),
-            100,
-            10_000,
-        ).unwrap();
+        let selected = app
+            .select_victim(
+                &[EvictionCandidate::Private {
+                    session: 1,
+                    block: CachedBlock {
+                        identity: 8,
+                        position: 7,
+                    },
+                }],
+                Some(EvictionCandidate::Shared {
+                    block: CachedBlock {
+                        identity: 99,
+                        position: 0,
+                    },
+                    last_use_request: 1,
+                }),
+                100,
+                10_000,
+            )
+            .unwrap();
         assert_eq!(selected.block.identity, 99);
     }
 
