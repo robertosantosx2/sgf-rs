@@ -96,8 +96,12 @@ impl fmt::Display for ManifestError {
             Self::FieldTooLong => {
                 formatter.write_str("manifest field exceeds canonical length limit")
             }
-            Self::ZeroDimension => formatter.write_str("block size and parallelism dimensions must be non-zero"),
-            Self::RankOutOfRange => formatter.write_str("parallelism rank is outside its world-size dimension"),
+            Self::ZeroDimension => {
+                formatter.write_str("block size and parallelism dimensions must be non-zero")
+            }
+            Self::RankOutOfRange => {
+                formatter.write_str("parallelism rank is outside its world-size dimension")
+            }
         }
     }
 }
