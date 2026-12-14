@@ -118,3 +118,19 @@ Initial TensorFold adapter capabilities should be conservative:
 - **T4 — opt-in control:** apply selected reclaim candidates through native APIs and pass all safety/differential gates.
 
 No T-stage has been run. TensorFold's web UI/bridge, OpenAI-compatible chat endpoint and PWA are not substitutes for these engine hooks.
+
+## 9. Target-fork readiness: LEONES fork versus upstream
+
+A second tree inspection compared the fork referenced by the LEONES TensorFold baseline with official upstream:
+
+- LEONES fork `robertosantosx2/TensorFold` main: `57ba475a5033ece4190a916aa4595a5a6086538d`.
+- Official upstream `ashhart/TensorFold` main: `1ce28b9630b8a76c5a218bcc0b10d3fe15d7537e`.
+
+The fork contains `zig/src/core/prompt_radix.zig` and `zig/src/core/kv_pool.zig`, but its inspected main tree does **not** contain `zig/src/core/kv_tier.zig` or `engines/vulkan_tf/src/paged_kv.zig`. Those files are present in the inspected official upstream tree.
+
+This is a material integration distinction: the source-level host/device generation-ticket and Vulkan sparse-page mapping described above is verified against official upstream, not against the current LEONES fork main. Before coding against the fork, either:
+
+1. choose official upstream as the adapter target and submit/coordinate any hook upstream; or
+2. reconcile/sync the fork and re-verify the exact commit and its host/device tier implementation.
+
+Until that choice is made, the TensorFold adapter remains observer-design only. Do not write code that imports the missing fork paths or assume the fork's KV-tier lifecycle matches upstream.
