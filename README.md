@@ -18,7 +18,7 @@ All contributions MUST follow [Beautiful Rust](https://github.com/morganlinton/B
 - `sgf-bench`: synthetic attention reference, single-pool and three-tier residency simulators, deterministic agentic trace generator and paired LRU/coordinated replay.
 - `sgf-cli`: command-line ingest and store inspection.
 
-See [Architecture](docs/ARCHITECTURE.md), [Algorithm](docs/ALGORITHM.md), [Implementation status](IMPLEMENTATION-STATUS.md), and the [research review](research/ALGORITHM-REVIEW.md). The multi-instance agentic KV work is tracked in the [CoRE/APP paper review](research/CORE-APP-REVIEW.md), [residency control-plane design](docs/MULTI-INSTANCE-KV-RESIDENCY.md), [adaptive eviction specification](docs/ADAPTIVE-PREFIX-PORTFOLIO.md), and [trace benchmark plan](docs/AGENTIC-KV-TRACE-BENCHMARK.md), and the [simulator usage and evidence boundary](docs/AGENTIC-KV-SIMULATOR.md).
+See [Architecture](docs/ARCHITECTURE.md), [Algorithm](docs/ALGORITHM.md), [Implementation status](IMPLEMENTATION-STATUS.md), and the [research review](research/ALGORITHM-REVIEW.md). Runtime integration is being prepared for [TensorFold](docs/integrations/TENSORFOLD-ADAPTER.md), [Strata](docs/integrations/STRATA-ADAPTER.md) and [LLM.asm](docs/integrations/LLM-ASM-ADAPTER.md) under the shared [engine-neutral integration contract](docs/ENGINE-INTEGRATION-ARCHITECTURE.md). The multi-instance agentic KV work is tracked in the [CoRE/APP paper review](research/CORE-APP-REVIEW.md), [residency control-plane design](docs/MULTI-INSTANCE-KV-RESIDENCY.md), [adaptive eviction specification](docs/ADAPTIVE-PREFIX-PORTFOLIO.md), and [trace benchmark plan](docs/AGENTIC-KV-TRACE-BENCHMARK.md), and the [simulator usage and evidence boundary](docs/AGENTIC-KV-SIMULATOR.md).
 
 ## Build and test
 
@@ -39,7 +39,7 @@ The workspace has no third-party Rust dependencies and forbids unsafe code.
 
 The prototype's centroid attention is exact only in the special case where all keys represented by a well are identical. Heterogeneous-key centroid attention is approximate. The merge weights are independent engineering hypotheses, not paper parameters. Recall is lexical, not semantic; write-gate signals are supplied by the caller and do not constitute a privacy classifier.
 
-Not implemented: model K/V extraction, RoPE frame mapping, per-layer/per-head layout, GQA/MQA/hybrid-attention adapters, exact causal KV restoration, GPU kernels, model-level long-context benchmarks, or TensorFold integration.
+Not implemented: model K/V extraction, RoPE frame mapping, per-layer/per-head layout, GQA/MQA/hybrid-attention adapters, exact causal KV restoration, GPU kernels, model-level long-context benchmarks, or runtime adapters for TensorFold, Strata and LLM.asm. Their source-verified integration dossiers are design artifacts, not compatibility claims.
 
 The paper's reported results are external claims and have not been independently reproduced here. The reported resident SGF state must not be confused with total model/process memory. Patent/IP review remains necessary; no patent clearance is implied.
 
