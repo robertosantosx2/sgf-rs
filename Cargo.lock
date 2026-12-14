@@ -6,8 +6,10 @@ version = 4
 name = "sgf-bench"
 version = "0.1.0"
 dependencies = [
+ "sgf-cache",
  "sgf-core",
  "sgf-field",
+ "sgf-recall",
 ]
 
 [[package]]
