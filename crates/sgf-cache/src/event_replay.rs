@@ -11,6 +11,8 @@ use crate::{
 };
 
 /// Errors returned while replaying an engine event stream.
+#[must_use]
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EventReplayError {
     /// Event envelope failed protocol, ordering, or generation validation.
@@ -70,9 +72,17 @@ impl std::fmt::Display for EventReplayError {
     }
 }
 
-impl std::error::Error for EventReplayError {}
+impl std::error::Error for EventReplayError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::InvalidEnvelope(error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 /// Snapshot of event-replay counters and currently active state.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct EventReplayMetrics {
     /// Number of successfully applied events.
@@ -112,6 +122,12 @@ pub struct RuntimeEventProcessor {
 }
 
 impl RuntimeEventProcessor {
+    /// Creates an empty event processor.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
     /// Applies one event after validating protocol version, ordering and arena generation.
     ///
     /// An error leaves the event sequence and counters unchanged. Events that mutate the
@@ -382,12 +398,7 @@ mod tests {
     }
 
     fn event(sequence: u64, event: RuntimeEvent) -> EventEnvelope {
-        EventEnvelope {
-            protocol_version: crate::EVENT_PROTOCOL_VERSION,
-            sequence,
-            arena_generation: 9,
-            event,
-        }
+        EventEnvelope::new(sequence, 9, event)
     }
 
     fn started(processor: &mut RuntimeEventProcessor) {
@@ -395,7 +406,7 @@ mod tests {
             .apply(&event(
                 1,
                 RuntimeEvent::RuntimeStarted {
-                    manifest: Box::new(manifest()),
+                    manifest: manifest(),
                 },
             ))
             .unwrap();
