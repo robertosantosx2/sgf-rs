@@ -49,7 +49,8 @@ impl OrbitalStore {
     /// # Errors
     ///
     /// Returns [`SgfError::InvalidInput`] if a field exceeds the storage limit, or
-    /// [`SgfError::Io`] if writing or syncing the record fails.
+    /// [`SgfError::Io`] if writing, syncing, or rolling back a failed append fails.
+    /// A failed write or sync triggers a best-effort truncation to the previous file length.
     pub fn append(&mut self, record: &MemoryRecord) -> Result<(), SgfError> {
         let session = record.session.as_str().as_bytes();
         if session.len() > 256 || record.payload.len() > MAX_FIELD {
@@ -70,11 +71,14 @@ impl OrbitalStore {
         body.extend_from_slice(&(record.payload.len() as u32).to_le_bytes());
         body.extend_from_slice(&record.payload);
         let checksum = checksum32(&body);
-        self.file.write_all(&(body.len() as u32).to_le_bytes())?;
-        self.file.write_all(&body)?;
-        self.file.write_all(&checksum.to_le_bytes())?;
-        self.file.sync_data()?;
-        Ok(())
+        let frame_length = (body.len() as u32).to_le_bytes();
+        let checksum_bytes = checksum.to_le_bytes();
+        append_transactionally(&mut self.file, |file| {
+            file.write_all(&frame_length)?;
+            file.write_all(&body)?;
+            file.write_all(&checksum_bytes)?;
+            Ok(())
+        })
     }
 
     /// Reads all records in append order.
@@ -136,6 +140,28 @@ impl OrbitalStore {
         }
         Ok(())
     }
+}
+
+/// Runs one append as a transaction with rollback to the original file length on failure.
+fn append_transactionally(
+    file: &mut File,
+    write_frame: impl FnOnce(&mut File) -> std::io::Result<()>,
+) -> Result<(), SgfError> {
+    let original_length = file.seek(SeekFrom::End(0))?;
+    let result = write_frame(file).and_then(|()| file.sync_data());
+    if let Err(write_error) = result {
+        let rollback = file
+            .set_len(original_length)
+            .and_then(|()| file.sync_data())
+            .and_then(|()| file.seek(SeekFrom::End(0)).map(|_| ()));
+        if let Err(rollback_error) = rollback {
+            return Err(SgfError::Io(std::io::Error::other(format!(
+                "append failed ({write_error}); rollback failed ({rollback_error})"
+            ))));
+        }
+        return Err(SgfError::Io(write_error));
+    }
+    Ok(())
 }
 
 /// Reads a complete frame component, distinguishing a truncated file from an I/O failure.
