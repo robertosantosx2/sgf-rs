@@ -170,9 +170,10 @@ impl TieredCache {
         // Every block after the first hole must be recomputed, even if a later copy exists.
         let recomputed = prompt.len().saturating_sub(frontier) as u64;
         self.metrics.misses = self.metrics.misses.saturating_add(recomputed);
-        self.metrics.abstract_cost = self.metrics.abstract_cost.saturating_add(
-            self.config.recompute_cost.saturating_mul(recomputed),
-        );
+        self.metrics.abstract_cost = self
+            .metrics
+            .abstract_cost
+            .saturating_add(self.config.recompute_cost.saturating_mul(recomputed));
 
         // Prefill creates the remaining suffix in the requesting instance.
         for block in prompt.iter().skip(frontier) {
