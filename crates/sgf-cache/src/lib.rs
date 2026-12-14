@@ -60,6 +60,7 @@ impl DirectoryEntry {
 #[derive(Clone, Debug, Default)]
 pub struct ResidencyDirectory {
     entries: BTreeMap<LogicalBlockId, DirectoryEntry>,
+    pins: BTreeMap<(LogicalBlockId, ReplicaLocation), u32>,
 }
 
 impl ResidencyDirectory {
@@ -78,14 +79,29 @@ impl ResidencyDirectory {
         self.entries.get(id)
     }
 
-    /// Removes one exact generation; stale completions cannot remove a newer location.
+    /// Pins one registered replica against reclamation while it is being read or transferred.
+    pub fn pin(&mut self, id: LogicalBlockId, location: ReplicaLocation) -> bool {
+        if !self.entries.get(&id).is_some_and(|entry| entry.replicas.contains(&location)) { return false; }
+        let count = self.pins.entry((id, location)).or_default();
+        let Some(next) = count.checked_add(1) else { return false; };
+        *count = next;
+        true
+    }
+
+    /// Releases one pin previously acquired for this exact replica generation.
+    pub fn unpin(&mut self, id: &LogicalBlockId, location: &ReplicaLocation) -> bool {
+        let key = (*id, location.clone());
+        let Some(count) = self.pins.get_mut(&key) else { return false; };
+        *count -= 1;
+        if *count == 0 { self.pins.remove(&key); }
+        true
+    }
+
+    /// Removes one exact generation only when unpinned and another verified copy remains.
     pub fn remove_generation(&mut self, id: &LogicalBlockId, location: &ReplicaLocation) -> bool {
-        let Some(entry) = self.entries.get_mut(id) else {
-            return false;
-        };
-        if entry.replicas.len() <= 1 {
-            return false;
-        }
+        if self.pins.contains_key(&(*id, location.clone())) { return false; }
+        let Some(entry) = self.entries.get_mut(id) else { return false; };
+        if entry.replicas.len() <= 1 { return false; }
         entry.replicas.remove(location)
     }
 
@@ -97,7 +113,7 @@ impl ResidencyDirectory {
         let candidate = entry
             .replicas
             .iter()
-            .find(|location| matches!(location, ReplicaLocation::InstanceHbm { .. }))
+            .find(|location| matches!(location, ReplicaLocation::InstanceHbm { .. }) && !self.pins.contains_key(&(*id, (*location).clone())))
             .cloned()?;
         if entry.replicas.len() < 2 {
             return None;
@@ -143,6 +159,15 @@ impl TransferTxn {
             generation,
             phase: TransferPhase::InFlight,
         }
+    }
+
+    /// Publishes a verified destination replica before marking the transfer committed.
+    /// The source remains registered until separately reclaimed after safety checks.
+    pub fn commit_to_directory(&mut self, observed_generation: u64, id: LogicalBlockId, directory: &mut ResidencyDirectory) -> bool {
+        if self.phase != TransferPhase::InFlight || observed_generation != self.generation { return false; }
+        directory.register(id, self.destination.clone());
+        self.phase = TransferPhase::Committed;
+        true
     }
 
     /// Commits only after destination bytes and compatibility metadata are verified.
@@ -273,6 +298,36 @@ mod tests {
         assert!(transfer.abort());
         assert_eq!(transfer.source(), &source);
         assert_eq!(transfer.phase(), TransferPhase::Aborted);
+    }
+
+    #[test]
+    fn pinned_replica_cannot_be_reclaimed_until_unpinned() {
+        let mut directory = ResidencyDirectory::default();
+        let key = id(4);
+        let source = ReplicaLocation::InstanceHbm { instance: 0, allocation: 1, generation: 1 };
+        let host = ReplicaLocation::Host { object: 9, generation: 2 };
+        directory.register(key, source.clone());
+        directory.register(key, host);
+        assert!(directory.pin(key, source.clone()));
+        assert!(!directory.remove_generation(&key, &source));
+        assert_eq!(directory.reclaim_duplicate_hbm(&key), None);
+        assert!(directory.unpin(&key, &source));
+        assert!(directory.remove_generation(&key, &source));
+    }
+
+    #[test]
+    fn transfer_publishes_destination_before_source_release() {
+        let key = id(5);
+        let source = ReplicaLocation::Host { object: 1, generation: 2 };
+        let destination = ReplicaLocation::InstanceHbm { instance: 0, allocation: 3, generation: 3 };
+        let mut directory = ResidencyDirectory::default();
+        directory.register(key, source.clone());
+        let mut transfer = TransferTxn::begin(source.clone(), destination.clone(), 3);
+        assert!(!transfer.commit_to_directory(2, key, &mut directory));
+        assert!(transfer.commit_to_directory(3, key, &mut directory));
+        assert!(directory.get(&key).unwrap().replicas().any(|item| item == &source));
+        assert!(directory.get(&key).unwrap().replicas().any(|item| item == &destination));
+        assert!(directory.remove_generation(&key, &source));
     }
 
     #[test]
