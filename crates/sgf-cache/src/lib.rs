@@ -190,7 +190,14 @@ impl TransferTxn {
         id: LogicalBlockId,
         directory: &mut ResidencyDirectory,
     ) -> bool {
-        if self.phase != TransferPhase::InFlight || observed_generation != self.generation {
+        let destination_generation = match self.destination {
+            ReplicaLocation::InstanceHbm { generation, .. }
+            | ReplicaLocation::Host { generation, .. } => generation,
+        };
+        if self.phase != TransferPhase::InFlight
+            || observed_generation != self.generation
+            || destination_generation != self.generation
+        {
             return false;
         }
         directory.register(id, self.destination.clone());
