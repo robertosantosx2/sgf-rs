@@ -359,7 +359,12 @@ impl TieredCache {
                 },
             );
         self.app
-            .select_victim(&private, shared_candidate, self.metrics.requests, self.clock)
+            .select_victim(
+                &private,
+                shared_candidate,
+                self.metrics.requests,
+                self.clock,
+            )
             .map(|victim| victim.block.identity)
             .filter(|identity| cache.contains_key(identity))
             .or_else(|| {
