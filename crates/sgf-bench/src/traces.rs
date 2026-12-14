@@ -1,7 +1,7 @@
 //! Deterministic synthetic traces for interleaved agentic coding workloads.
 #![forbid(unsafe_code)]
 
-use crate::simulator::{replay_trace, ReplayMetrics, ResidencyPolicy, TraceRequest};
+use crate::simulator::{ReplayMetrics, ResidencyPolicy, TraceRequest, replay_trace};
 
 /// Configuration for a deterministic multi-session coding-agent trace.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -76,10 +76,7 @@ impl Generator {
 /// The generator uses only a local seeded PRNG and stable integer block identities. These
 /// identities are synthetic fixtures, not cryptographic cache keys or production trace data.
 #[must_use]
-pub fn generate_agentic_trace(
-    seed: u64,
-    config: SyntheticTraceConfig,
-) -> SyntheticAgenticTrace {
+pub fn generate_agentic_trace(seed: u64, config: SyntheticTraceConfig) -> SyntheticAgenticTrace {
     let mut rng = Generator(seed.max(1));
     let mut prompts = vec![Vec::<u64>::new(); config.sessions as usize];
     let mut requests = Vec::new();
@@ -89,9 +86,7 @@ pub fn generate_agentic_trace(
     for turn in 0..config.requests_per_session {
         for session in 0..config.sessions {
             let index = session as usize;
-            let rewrote = config.rewrite_every > 0
-                && turn > 0
-                && turn % config.rewrite_every == 0;
+            let rewrote = config.rewrite_every > 0 && turn > 0 && turn % config.rewrite_every == 0;
             let mut prompt = if prompts[index].is_empty() {
                 shared.clone()
             } else {
@@ -99,7 +94,8 @@ pub fn generate_agentic_trace(
             };
             if rewrote && prompt.len() > config.shared_prefix_blocks as usize {
                 let retained = config.shared_prefix_blocks as usize
-                    + rng.range((prompt.len() - config.shared_prefix_blocks as usize) as u64) as usize;
+                    + rng.range((prompt.len() - config.shared_prefix_blocks as usize) as u64)
+                        as usize;
                 prompt.truncate(retained);
             }
             let suffix_limit = config.max_private_suffix_blocks as usize;
@@ -112,8 +108,7 @@ pub fn generate_agentic_trace(
                 prompt.pop();
             }
             while prompt.len() < config.shared_prefix_blocks as usize + target_suffix {
-                let identity = (u64::from(session) + 1)
-                    .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                let identity = (u64::from(session) + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)
                     ^ (u64::from(turn) + 1).rotate_left(17)
                     ^ (prompt.len() as u64).rotate_left(31)
                     ^ rng.next();
@@ -124,7 +119,11 @@ pub fn generate_agentic_trace(
             requests.push(SyntheticAgenticRequest {
                 request: TraceRequest {
                     sequence,
-                    instance: if config.instances == 0 { 0 } else { session % config.instances },
+                    instance: if config.instances == 0 {
+                        0
+                    } else {
+                        session % config.instances
+                    },
                     session: u64::from(session),
                     blocks: prompt,
                 },
@@ -171,7 +170,10 @@ impl SyntheticAgenticTrace {
     /// Projects generated events into the simulator's request-only schema.
     #[must_use]
     pub fn iter_requests(&self) -> Vec<TraceRequest> {
-        self.requests.iter().map(|event| event.request.clone()).collect()
+        self.requests
+            .iter()
+            .map(|event| event.request.clone())
+            .collect()
     }
 }
 
@@ -192,7 +194,10 @@ mod tests {
 
     #[test]
     fn generator_is_reproducible_for_same_seed() {
-        assert_eq!(generate_agentic_trace(42, config()), generate_agentic_trace(42, config()));
+        assert_eq!(
+            generate_agentic_trace(42, config()),
+            generate_agentic_trace(42, config())
+        );
     }
 
     #[test]
