@@ -34,7 +34,7 @@ pub struct CoreAppReplay {
 }
 
 /// Results from both replay engines.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CoreAppReplayMetrics {
     /// CoRE directory event metrics.
     pub core: EventReplayMetrics,
