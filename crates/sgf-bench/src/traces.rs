@@ -336,5 +336,4 @@ mod tests {
         assert_eq!(result.lru_occupancy, (0, 0));
         assert_eq!(result.app_occupancy, (0, 0));
     }
-
 }
