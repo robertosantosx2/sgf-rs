@@ -3,6 +3,7 @@
 
 pub mod simulator;
 pub mod tiered;
+pub mod traces;
 
 use sgf_core::{MemoryRecord, SgfError};
 use sgf_field::RecentWindow;
