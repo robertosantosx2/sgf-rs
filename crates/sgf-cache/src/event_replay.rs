@@ -109,6 +109,14 @@ pub struct EventReplayMetrics {
     pub active_pins: u64,
 }
 
+impl EventReplayMetrics {
+    /// Creates an empty metrics snapshot.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
 /// Single-threaded event processor for the in-memory CoRE directory contract.
 #[derive(Debug, Default)]
 pub struct RuntimeEventProcessor {
