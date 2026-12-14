@@ -671,6 +671,43 @@ mod tests {
         assert_eq!(field.wells()[0].key_variance(), 0.0);
     }
 
+
+    #[test]
+    fn long_replay_preserves_capacity_mass_provenance_and_determinism() {
+        let mut left = SemanticField::new(7, 1, 1, MergeWeights::default()).unwrap();
+        let mut right = SemanticField::new(7, 1, 1, MergeWeights::default()).unwrap();
+
+        for index in 0..257_u64 {
+            let key = ((index * 37) % 101) as f32 / 100.0;
+            let value = ((index * 19) % 89) as f32 / 88.0;
+            let left_event = left
+                .ingest(observation(index + 1, index, key, value))
+                .unwrap();
+            let right_event = right
+                .ingest(observation(index + 1, index, key, value))
+                .unwrap();
+
+            assert_eq!(left_event, right_event);
+            assert_eq!(left.wells(), right.wells());
+            assert!(left.len() <= left.capacity());
+            assert_eq!(
+                left.wells().iter().map(Well::mass).sum::<u64>(),
+                index + 1
+            );
+
+            let provenance_count = left
+                .wells()
+                .iter()
+                .map(|well| well.provenance().len())
+                .sum::<usize>();
+            assert_eq!(provenance_count, (index + 1) as usize);
+            assert!(left
+                .wells()
+                .iter()
+                .all(|well| well.mass() as usize == well.provenance().len()));
+        }
+    }
+
     #[test]
     fn rejects_non_finite_vectors_and_bad_dimensions() {
         let mut field = SemanticField::new(2, 1, 1, MergeWeights::default()).unwrap();
