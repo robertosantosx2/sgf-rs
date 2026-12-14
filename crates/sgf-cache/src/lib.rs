@@ -502,6 +502,79 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_reclamation_skips_pinned_replica_and_selects_next_copy() {
+        let mut directory = ResidencyDirectory::default();
+        let key = id(9);
+        let first = ReplicaLocation::InstanceHbm {
+            instance: 0,
+            allocation: 9,
+            generation: 1,
+        };
+        let second = ReplicaLocation::InstanceHbm {
+            instance: 1,
+            allocation: 9,
+            generation: 1,
+        };
+        let third = ReplicaLocation::InstanceHbm {
+            instance: 2,
+            allocation: 9,
+            generation: 1,
+        };
+        directory.register(key, first.clone());
+        directory.register(key, second.clone());
+        directory.register(key, third.clone());
+
+        assert!(directory.pin(key, first.clone()));
+        assert_eq!(directory.reclaim_duplicate_hbm(&key), Some(second.clone()));
+        assert!(directory.get(&key).is_some_and(|entry| {
+            entry.replicas().any(|location| location == &first)
+                && entry.replicas().any(|location| location == &third)
+        }));
+        assert!(directory.unpin(&key, &first));
+    }
+
+    #[test]
+    fn stale_replica_generation_cannot_evict_a_replacement() {
+        let mut directory = ResidencyDirectory::default();
+        let key = id(10);
+        let stale = ReplicaLocation::InstanceHbm {
+            instance: 0,
+            allocation: 10,
+            generation: 1,
+        };
+        let current = ReplicaLocation::InstanceHbm {
+            instance: 0,
+            allocation: 10,
+            generation: 2,
+        };
+        directory.register(key, stale.clone());
+        assert!(directory.evict_unpinned_replica(&key, &stale));
+        directory.register(key, current.clone());
+
+        assert!(!directory.evict_unpinned_replica(&key, &stale));
+        assert_eq!(
+            directory.get(&key).map(|entry| entry.replicas().cloned().collect::<Vec<_>>()),
+            Some(vec![current])
+        );
+    }
+
+    #[test]
+    fn registering_the_same_physical_generation_is_idempotent() {
+        let mut directory = ResidencyDirectory::default();
+        let key = id(11);
+        let location = ReplicaLocation::Host {
+            object: 11,
+            generation: 4,
+        };
+        directory.register(key, location.clone());
+        directory.register(key, location);
+        assert_eq!(
+            directory.get(&key).map(|entry| entry.replicas().count()),
+            Some(1)
+        );
+    }
+
+    #[test]
     fn prefix_frontier_stops_at_first_hole() {
         let request = [id(1), id(2), id(3)];
         let reachable = [id(1), id(3)].into_iter().collect();
