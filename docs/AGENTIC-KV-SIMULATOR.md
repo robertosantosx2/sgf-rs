@@ -10,7 +10,7 @@
 - `sgf-bench::tiered`: local HBM, peer HBM and host residency with abstract costs; `access_agentic` uses APP for local and host victim selection while `access` preserves an LRU baseline.
 - `sgf-bench::traces`: deterministic synthetic agentic traces, single-pool LRU/coordinated replay, and paired three-tier LRU/APP replay.
 
-APP and the three-tier cache are now composed in one deterministic replay path. The CoRE `ResidencyDirectory` and transfer transaction primitives remain separate from this tiered simulator; no shared directory, pin-aware physical transfer or distributed control plane is integrated into the event replay.
+APP and the three-tier cache are now composed in one deterministic replay path. The CoRE `ResidencyDirectory` and transfer transaction primitives now have a separate event-level replay harness in `sgf_bench::core_replay`. That harness validates startup, session, pin, transfer and eviction ordering against the in-memory directory model. It is not yet composed with the three-tier cache: no shared directory, physical transfer, concurrency or distributed control plane is integrated into the tiered policy replay.
 
 ## Run the deterministic checks
 
@@ -108,10 +108,10 @@ The function returns per-tier counters and final local/host occupancy for both p
 ## What these simulators do not prove
 
 - No real Codex, OpenHands, SWE-agent or CATraces trace has been imported or replayed.
-- APP is integrated with the tiered simulator for synthetic policy replay, but the CoRE directory and transfer transactions are not yet wired into that event engine.
+- APP is integrated with the tiered simulator for synthetic policy replay. A separate deterministic CoRE event replay harness now validates session, pin, transfer and eviction ordering against the in-memory directory; it is not yet composed with the tiered policy simulator.
 - No actual KV tensors, model adapters, RoPE, GQA/MQA layout or GPU operations are present.
 - No transfer overlap, network topology, directory RPC, concurrency, bytes-per-block or measured serving latency is modeled.
 - No TTFT, throughput, memory-byte or model-quality claim can be derived from these block counters or abstract costs.
 - Paper-reported results remain external and unreproduced.
 
-Next research gate: integrate CoRE directory generations and pin-aware transfer state into the tiered event engine, add event-order and transfer-failure property tests, then evaluate legally redistributable real traces before considering runtime integration.
+Next research gate: compose the CoRE event replay processor with the tiered event engine, add cross-model event-order and transfer-failure property tests, then evaluate legally redistributable real traces before considering runtime integration.
