@@ -1,11 +1,18 @@
 //! Paired CoRE event and APP residency replay for deterministic synthetic workloads.
 //!
-//! The harness validates both state machines over one replay invocation. It does not claim
-//! that CoRE events drive APP decisions: event-to-policy translation remains a separate gate.
+//! Paired deterministic CoRE and APP replay, including prompt-event translation.
+//!
+//! The event adapter forwards prompt observations into the APP policy model. CoRE continues
+//! to validate replica lifecycle; the adapter does not move physical tensors or allocations.
+
+use std::collections::BTreeMap;
 
 use crate::core_replay::CoreReplayTrace;
-use crate::tiered::{TieredCache, TieredConfig, TieredMetrics};
-use sgf_cache::{EventReplayError, EventReplayMetrics};
+use crate::tiered::{TieredAccessError, TieredCache, TieredConfig, TieredMetrics};
+use sgf_cache::{
+    EventEnvelope, EventReplayError, EventReplayMetrics, LogicalBlockId, RuntimeEvent,
+    RuntimeEventProcessor,
+};
 
 /// One synthetic agentic request supplied to the APP-aware tiered simulator.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -74,6 +81,124 @@ impl CoreAppReplay {
 
         Ok(CoreAppReplayMetrics {
             core,
+            tiered: tiered.metrics(),
+            prefix_frontiers,
+            final_occupancy: tiered.occupancy(),
+        })
+    }
+}
+
+/// Failure while validating CoRE events or forwarding prompts into APP.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CoreAppEventError {
+    /// CoRE rejected an event or directory transition.
+    Core(EventReplayError),
+    /// APP rejected the per-session request ordering.
+    App(TieredAccessError),
+}
+
+impl std::fmt::Display for CoreAppEventError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Core(error) => write!(formatter, "CoRE event replay failed: {error}"),
+            Self::App(error) => write!(formatter, "APP event adaptation failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for CoreAppEventError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Core(error) => Some(error),
+            Self::App(error) => Some(error),
+        }
+    }
+}
+
+/// Output from translating a CoRE event stream into APP request observations.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CoreAppEventMetrics {
+    /// CoRE validation and directory metrics.
+    pub core: EventReplayMetrics,
+    /// APP-aware tiered residency metrics.
+    pub tiered: TieredMetrics,
+    /// Reusable prefix frontier for each observed prompt, in event order.
+    pub prefix_frontiers: Vec<usize>,
+    /// Final local-HBM and host occupancy.
+    pub final_occupancy: (usize, usize),
+}
+
+/// Deterministic event adapter from validated CoRE prompt observations to APP requests.
+///
+/// CoRE remains authoritative for replica lifecycle. Only PromptObserved is translated
+/// into an APP request; transfer events are validated but never treated as completed
+/// physical APP tier movements.
+#[derive(Clone, Copy, Debug)]
+pub struct CoreAppEventAdapter {
+    /// APP instance that receives prompts in this single-instance adapter.
+    pub instance: u32,
+    /// APP local and host capacity and abstract transfer costs.
+    pub tiered_config: TieredConfig,
+}
+
+impl CoreAppEventAdapter {
+    /// Validates and replays events while forwarding prompt observations to APP.
+    ///
+    /// Logical block and session identifiers are mapped consistently for this replay.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first CoRE event validation or directory transition error.
+    pub fn replay(
+        &self,
+        events: &[EventEnvelope],
+    ) -> Result<CoreAppEventMetrics, CoreAppEventError> {
+        let mut processor = RuntimeEventProcessor::new();
+        let mut tiered = TieredCache::new(self.tiered_config);
+        let mut block_ids = BTreeMap::<LogicalBlockId, u64>::new();
+        let mut session_ids = BTreeMap::<String, u64>::new();
+        let mut next_block_id = 1_u64;
+        let mut next_session_id = 1_u64;
+        let mut prefix_frontiers = Vec::new();
+
+        for envelope in events {
+            processor.apply(envelope).map_err(CoreAppEventError::Core)?;
+            if let RuntimeEvent::PromptObserved {
+                session_id,
+                request_sequence,
+                blocks,
+            } = &envelope.event
+            {
+                let session = *session_ids.entry(session_id.clone()).or_insert_with(|| {
+                    let assigned = next_session_id;
+                    next_session_id = next_session_id.saturating_add(1);
+                    assigned
+                });
+                let mut prompt = Vec::with_capacity(blocks.len());
+                for block in blocks {
+                    let identity = *block_ids.entry(*block).or_insert_with(|| {
+                        let assigned = next_block_id;
+                        next_block_id = next_block_id.saturating_add(1);
+                        assigned
+                    });
+                    prompt.push(identity);
+                }
+                let frontier = tiered
+                    .access_agentic_ordered(
+                        self.instance,
+                        session,
+                        *request_sequence,
+                        envelope.sequence,
+                        &prompt,
+                    )
+                    .map_err(CoreAppEventError::App)?;
+                prefix_frontiers.push(frontier);
+            }
+        }
+
+        Ok(CoreAppEventMetrics {
+            core: processor.metrics(),
             tiered: tiered.metrics(),
             prefix_frontiers,
             final_occupancy: tiered.occupancy(),
@@ -193,5 +318,76 @@ mod tests {
         assert_eq!(first.core.events, 11);
         assert_eq!(first.tiered.requests, 2);
         assert_eq!(first.prefix_frontiers.len(), 2);
+    }
+    #[test]
+    fn event_adapter_forwards_prompt_observations_with_stable_identity() {
+        let mut trace = synthetic_transfer_trace();
+        let block = match &trace.events[2].event {
+            RuntimeEvent::PromptObserved { blocks, .. } => blocks[0],
+            _ => unreachable!(),
+        };
+        trace.events.insert(
+            3,
+            EventEnvelope::new(
+                4,
+                9,
+                RuntimeEvent::PromptObserved {
+                    session_id: "session-1".into(),
+                    request_sequence: 2,
+                    blocks: vec![block],
+                },
+            ),
+        );
+        for event in trace.events.iter_mut().skip(4) {
+            event.sequence += 1;
+        }
+        let result = CoreAppEventAdapter {
+            instance: 0,
+            tiered_config: TieredConfig {
+                local_capacity_blocks: 2,
+                host_capacity_blocks: 4,
+                peer_cost: 3,
+                host_cost: 8,
+                recompute_cost: 20,
+            },
+        }
+        .replay(&trace.events)
+        .unwrap();
+
+        assert_eq!(result.core.prompts, 2);
+        assert_eq!(result.tiered.requests, 2);
+        assert_eq!(result.prefix_frontiers, vec![0, 1]);
+    }
+    #[test]
+    fn event_adapter_rejects_non_monotonic_session_request_before_returning_metrics() {
+        let mut trace = synthetic_transfer_trace();
+        let duplicate_prompt = trace.events[2].event.clone();
+        trace
+            .events
+            .insert(10, EventEnvelope::new(11, 9, duplicate_prompt));
+        trace.events[11].sequence = 12;
+
+        let result = CoreAppEventAdapter {
+            instance: 0,
+            tiered_config: TieredConfig {
+                local_capacity_blocks: 2,
+                host_capacity_blocks: 4,
+                peer_cost: 3,
+                host_cost: 8,
+                recompute_cost: 20,
+            },
+        }
+        .replay(&trace.events);
+
+        assert!(matches!(
+            result,
+            Err(CoreAppEventError::App(
+                TieredAccessError::NonMonotonicRequest {
+                    session: 1,
+                    previous: 1,
+                    observed: 1,
+                }
+            ))
+        ));
     }
 }
