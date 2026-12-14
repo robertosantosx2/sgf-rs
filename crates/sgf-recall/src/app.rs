@@ -27,8 +27,9 @@ pub struct Rewrite {
 }
 
 /// APP return-time model selected by online shadow feedback.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum ReturnModel {
+    #[default]
     E0,
     E1,
     E2,
