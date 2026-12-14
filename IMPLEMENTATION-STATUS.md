@@ -23,8 +23,8 @@
 - Initial rewrite-aware Adaptive Prefix Portfolio (APP) policy in `sgf-recall`: LCP rewrite detection, obsolete private suffix tracking, eight relative-position retention estimates, per-session/global request and wall-clock return moments, E0/E1/E2 shadow reward selection, private-tail scoring, and obsolete-first arbitration between private tails and a caller-supplied shared-LRU candidate.
 - Exact-KV residency primitives in `sgf-cache`: opaque caller-supplied namespace/prefix digests, logical block identities, multi-replica directory entries, pin counts, duplicate-HBM-only reclamation, last-copy protection, source-pinned generation-fenced transfer commit, and prefix-closed reachability.
 - Deterministic single-pool prefix-cache simulator in `sgf-bench`: independent per-instance LRU versus a coordinated global logical-residency pool; reports prefix-hit blocks, recomputed blocks, full-prefix hits and evictions.
-- Three-tier `TieredCache` simulator for local HBM, peer HBM and shared host: prefix-closed lookup, peer/host promotion, host drop only after successful local promotion, local LRU demotion, duplicate-peer-HBM-first reclamation, host LRU, per-tier counters and caller-defined abstract costs.
-- Seeded synthetic agentic trace generator: interleaved sessions, shared leading blocks, private suffix growth, periodic rewrites, short-output and think-time metadata; paired replay against the single-pool LRU/coordinated baselines.
+- Three-tier `TieredCache` simulator for local HBM, peer HBM and shared host: prefix-closed lookup, peer/host promotion, host drop only after successful local promotion, duplicate-peer-HBM-first reclamation, per-tier counters and caller-defined abstract costs; retains LRU baseline and supports APP-driven obsolete/private/shared victim selection for local and host eviction.
+- Seeded synthetic agentic trace generator: interleaved sessions, shared leading blocks, private suffix growth, periodic rewrites, short-output and think-time metadata; paired replay against single-pool LRU/coordinated baselines and three-tier LRU/APP policies.
 - Caller-supplied write gate with sensitive-by-default rejection; score accumulation uses `f64` and saturates at `f32::MAX`.
 - Synthetic full-attention reference, reusable `evaluate_field_attention` evaluator, maximum absolute error and MSE metrics, and payload-only memory accounting.
 - Architecture, algorithm, semantic-field, storage-format and benchmark protocol documentation.
@@ -53,12 +53,21 @@ The CoRE/APP research and design remain documented in [research/CORE-APP-REVIEW.
 - `sgf-cache`: in-process exact-KV directory, per-replica pins, duplicate-HBM reclamation, last-copy protection and source-pinned generation-fenced destination publication.
 - `sgf-recall::app`: rewrite-aware APP statistics and victim arbitration; the caller supplies private/shared candidates and performs physical eviction.
 - `sgf-bench::simulator`: unit-capacity per-instance LRU versus coordinated logical residency.
-- `sgf-bench::tiered`: local/peer/host block simulator with abstract transfer/recompute cost units.
-- `sgf-bench::traces`: deterministic synthetic interleaved agentic traces and paired replay for the single-pool baselines.
+- `sgf-bench::tiered`: local/peer/host block simulator with abstract transfer/recompute cost units; APP-aware local and host eviction plus an LRU baseline.
+- `sgf-bench::traces`: deterministic synthetic interleaved agentic traces and paired replay for single-pool baselines and three-tier LRU-versus-APP policies.
 
-See [Agentic KV simulator usage](docs/AGENTIC-KV-SIMULATOR.md) for APIs, reproducibility and exact limits. These components are separate models, not yet one integrated CoRE+APP event engine. They do not move tensors, implement a distributed directory or runtime connector, replay real public agent traces, or measure TTFT. Paper results remain external and unreproduced.
+See [Agentic KV simulator usage](docs/AGENTIC-KV-SIMULATOR.md) for APIs, reproducibility and exact limits. APP and the tiered simulator now share a synthetic event-replay path. The CoRE directory and transfer transactions remain separate models and are not yet wired into that event engine. No component moves tensors, implements a distributed directory/runtime connector, replays real public agent traces, or measures TTFT. Paper results remain external and unreproduced.
 
 Recent implementation work was reviewed and squash-merged in [PR #32](https://github.com/robertosantosx2/sgf-rs/pull/32), [PR #33](https://github.com/robertosantosx2/sgf-rs/pull/33), [PR #34](https://github.com/robertosantosx2/sgf-rs/pull/34), and [PR #36](https://github.com/robertosantosx2/sgf-rs/pull/36). PR #35 was closed as superseded by rebased PR #36.
+
+## Recent parallel simulator PRs
+
+- [PR #49 — APP only selects resident obsolete candidates](https://github.com/robertosantosx2/sgf-rs/pull/49).
+- [PR #50 — explicit unpinned final-replica eviction](https://github.com/robertosantosx2/sgf-rs/pull/50).
+- [PR #51 — APP-aware tiered HBM/host eviction](https://github.com/robertosantosx2/sgf-rs/pull/51).
+- [PR #52 — prefix simulator occupancy and ordering invariants](https://github.com/robertosantosx2/sgf-rs/pull/52).
+
+All four PR heads passed the complete BeautifulRust GitHub Actions workflow before squash merge. No MSI/model/GPU validation was performed for this batch.
 
 ## Not yet demonstrated
 

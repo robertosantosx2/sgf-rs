@@ -7,10 +7,10 @@
 - `sgf-cache`: exact-KV identity, in-process directory, replica pins, duplicate-HBM reclamation and source-pinned transfer commit.
 - `sgf-recall::app`: rewrite-aware APP state and victim arbitration.
 - `sgf-bench::simulator`: unit-capacity per-instance LRU versus coordinated logical residency.
-- `sgf-bench::tiered`: local HBM, peer HBM and host residency with abstract costs.
-- `sgf-bench::traces`: deterministic synthetic agentic traces and paired single-pool replay.
+- `sgf-bench::tiered`: local HBM, peer HBM and host residency with abstract costs; `access_agentic` uses APP for local and host victim selection while `access` preserves an LRU baseline.
+- `sgf-bench::traces`: deterministic synthetic agentic traces, single-pool LRU/coordinated replay, and paired three-tier LRU/APP replay.
 
-These components are not yet composed into one event engine. In particular, the tiered simulator does not call the APP policy or the CoRE directory, and the synthetic paired replay currently compares only the single-pool LRU and coordinated policies.
+APP and the three-tier cache are now composed in one deterministic replay path. The CoRE `ResidencyDirectory` and transfer transaction primitives remain separate from this tiered simulator; no shared directory, pin-aware physical transfer or distributed control plane is integrated into the event replay.
 
 ## Run the deterministic checks
 
@@ -53,9 +53,49 @@ The generator preserves leading shared blocks, grows session-private suffixes be
 
 ## Simulate local, peer and host tiers
 
-The `sgf_bench::tiered` API exposes `TieredCache`, `TieredConfig`, `TieredMetrics` and `CacheTier`. Configure local and host block capacities and caller-defined peer/host/recompute costs. The model performs prefix-closed lookup, promotes peer and host hits to local HBM, drops a host source only after local promotion succeeds, demotes local LRU victims to host, and reclaims an evicted HBM duplicate without host demotion when another peer HBM copy remains.
+The `sgf_bench::tiered` API exposes `TieredCache`, `TieredConfig`, `TieredMetrics` and `CacheTier`. Configure local and host block capacities and caller-defined peer/host/recompute costs. Both paths perform prefix-closed lookup, promote peer and host hits to local HBM, drop a host source only after local promotion succeeds, and reclaim an evicted HBM duplicate without host demotion when another peer HBM copy remains. `access` retains LRU victim selection; `access_agentic` observes session rewrites and uses APP to arbitrate obsolete, private-tail and shared-LRU candidates for local and host eviction.
 
 The costs are abstract integer units, not milliseconds, microseconds, TTFT estimates or measured bandwidth. Capacities count unit blocks; no bytes-per-block or allocator overhead is represented.
+
+## Paired multi-tier trace replay
+
+`sgf_bench::traces::compare_lru_and_app_tiered` replays the same generated request sequence through two fresh `TieredCache` instances with identical capacities and cost units. The LRU side calls `access`; the APP side calls `access_agentic` with the trace's session, global request sequence and accumulated think-time clock. It returns per-policy tier counters and final local/host occupancy. This is a deterministic policy comparison, not a latency measurement. The synthetic output-token count is trace metadata and is not used to model decode time.
+
+## Compare APP and LRU on the same three-tier trace
+
+`compare_lru_and_app_tiered` runs the same synthetic events through independent LRU and APP caches:
+
+```rust
+use sgf_bench::tiered::TieredConfig;
+use sgf_bench::traces::{
+    compare_lru_and_app_tiered, generate_agentic_trace, SyntheticTraceConfig,
+};
+
+let trace = generate_agentic_trace(
+    42,
+    SyntheticTraceConfig {
+        sessions: 4,
+        requests_per_session: 12,
+        shared_prefix_blocks: 3,
+        max_private_suffix_blocks: 8,
+        instances: 2,
+        rewrite_every: 3,
+    },
+);
+let result = compare_lru_and_app_tiered(
+    &trace,
+    TieredConfig {
+        local_capacity_blocks: 8,
+        host_capacity_blocks: 32,
+        peer_cost: 3,
+        host_cost: 8,
+        recompute_cost: 20,
+    },
+);
+assert_eq!(result.lru.requests, result.app.requests);
+```
+
+The function returns per-tier counters and final local/host occupancy for both policies. It accumulates the trace's think-time values into the monotonic clock used by APP. Output-token lengths are retained as workload metadata only; they do not simulate decode latency.
 
 ## APP victim arbitration
 
@@ -68,10 +108,10 @@ The costs are abstract integer units, not milliseconds, microseconds, TTFT estim
 ## What these simulators do not prove
 
 - No real Codex, OpenHands, SWE-agent or CATraces trace has been imported or replayed.
-- APP, CoRE directory and tiered simulator are not yet integrated in one replay engine.
+- APP is integrated with the tiered simulator for synthetic policy replay, but the CoRE directory and transfer transactions are not yet wired into that event engine.
 - No actual KV tensors, model adapters, RoPE, GQA/MQA layout or GPU operations are present.
 - No transfer overlap, network topology, directory RPC, concurrency, bytes-per-block or measured serving latency is modeled.
 - No TTFT, throughput, memory-byte or model-quality claim can be derived from these block counters or abstract costs.
 - Paper-reported results remain external and unreproduced.
 
-Next research gate: compose the APP policy and CoRE directory into the tiered event simulator, add invariant/property tests for event-order permutations, then evaluate legally redistributable real traces before considering runtime integration.
+Next research gate: integrate CoRE directory generations and pin-aware transfer state into the tiered event engine, add event-order and transfer-failure property tests, then evaluate legally redistributable real traces before considering runtime integration.

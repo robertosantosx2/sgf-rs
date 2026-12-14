@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 use crate::simulator::{ReplayMetrics, ResidencyPolicy, TraceRequest, replay_trace};
+use crate::tiered::{TieredCache, TieredConfig, TieredMetrics};
 
 /// Configuration for a deterministic multi-session coding-agent trace.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,6 +41,19 @@ pub struct SyntheticAgenticTrace {
     pub seed: u64,
     /// Requests in global arrival order.
     pub requests: Vec<SyntheticAgenticRequest>,
+}
+
+/// Paired multi-tier replay results for LRU and APP on one identical agentic trace.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PairedTieredReplay {
+    /// Multi-tier replay using local and host LRU eviction.
+    pub lru: TieredMetrics,
+    /// Multi-tier replay using APP victim selection.
+    pub app: TieredMetrics,
+    /// Final (local-HBM, host) occupancy for the LRU replay.
+    pub lru_occupancy: (usize, usize),
+    /// Final (local-HBM, host) occupancy for the APP replay.
+    pub app_occupancy: (usize, usize),
 }
 
 /// Paired policy replay results for one identical trace and capacity.
@@ -169,6 +183,36 @@ pub fn compare_lru_and_coordinated(
     }
 }
 
+/// Compares LRU and APP in the same three-tier simulator using identical requests.
+#[must_use]
+pub fn compare_lru_and_app_tiered(
+    trace: &SyntheticAgenticTrace,
+    config: TieredConfig,
+) -> PairedTieredReplay {
+    let mut lru = TieredCache::new(config);
+    let mut app = TieredCache::new(config);
+    let mut monotonic_ms = 0_u64;
+
+    for event in &trace.requests {
+        monotonic_ms = monotonic_ms.saturating_add(u64::from(event.think_time_ms));
+        lru.access(event.request.instance, &event.request.blocks);
+        app.access_agentic(
+            event.request.instance,
+            event.request.session,
+            event.request.sequence,
+            monotonic_ms,
+            &event.request.blocks,
+        );
+    }
+
+    PairedTieredReplay {
+        lru: lru.metrics(),
+        app: app.metrics(),
+        lru_occupancy: lru.occupancy(),
+        app_occupancy: app.occupancy(),
+    }
+}
+
 impl SyntheticAgenticTrace {
     /// Projects generated events into the simulator's request-only schema.
     #[must_use]
@@ -193,6 +237,44 @@ mod tests {
             instances: 2,
             rewrite_every: 3,
         }
+    }
+
+    #[test]
+    fn paired_tiered_replay_uses_identical_events_and_respects_tier_capacities() {
+        let trace = generate_agentic_trace(2026, config());
+        let tiered_config = TieredConfig {
+            local_capacity_blocks: 8,
+            host_capacity_blocks: 32,
+            peer_cost: 3,
+            host_cost: 8,
+            recompute_cost: 20,
+        };
+
+        let result = compare_lru_and_app_tiered(&trace, tiered_config);
+
+        assert_eq!(result.lru.requests, trace.requests.len() as u64);
+        assert_eq!(result.app.requests, trace.requests.len() as u64);
+        assert!(result.lru_occupancy.0 <= 16);
+        assert!(result.app_occupancy.0 <= 16);
+        assert!(result.lru_occupancy.1 <= 32);
+        assert!(result.app_occupancy.1 <= 32);
+    }
+
+    #[test]
+    fn paired_tiered_replay_is_deterministic_for_same_seed_and_config() {
+        let trace = generate_agentic_trace(77, config());
+        let tiered_config = TieredConfig {
+            local_capacity_blocks: 5,
+            host_capacity_blocks: 20,
+            peer_cost: 3,
+            host_cost: 8,
+            recompute_cost: 20,
+        };
+
+        assert_eq!(
+            compare_lru_and_app_tiered(&trace, tiered_config),
+            compare_lru_and_app_tiered(&trace, tiered_config)
+        );
     }
 
     #[test]
