@@ -46,8 +46,12 @@ impl RecentWindow {
                 "record exceeds recent-window byte budget",
             ));
         }
+        let new_bytes = self
+            .bytes
+            .checked_add(record.payload.len())
+            .ok_or(SgfError::InvalidInput("recent-window byte accounting overflow"))?;
         let mut evicted = Vec::new();
-        self.bytes = self.bytes.saturating_add(record.payload.len());
+        self.bytes = new_bytes;
         self.records.push_back(record);
         while self.records.len() > self.max_records || self.bytes > self.max_bytes {
             if let Some(oldest) = self.records.pop_front() {
@@ -325,6 +329,16 @@ impl SemanticField {
             ));
         }
 
+        // If this observation will force a merge, prove that the total represented
+        // mass can be added before mutating the field. This makes merge overflow
+        // a rejected operation rather than a partially applied ingest.
+        if self.wells.len() == self.max_slots {
+            self.wells
+                .iter()
+                .try_fold(1_u64, |total, well| total.checked_add(well.mass))
+                .ok_or(SgfError::InvalidInput("well mass overflow"))?;
+        }
+
         self.wells.push(Well {
             key_centroid: observation.key,
             value_centroid: observation.value,
@@ -549,6 +563,39 @@ mod tests {
             position: TokenPosition::new(position),
             provenance: source(record_id, position),
         }
+    }
+
+    #[test]
+    fn rejects_mass_overflow_without_mutating_field() {
+        let mut field = SemanticField::new(1, 1, 1, MergeWeights::default()).unwrap();
+        field
+            .ingest(observation(1, 0, 1.0, 1.0))
+            .unwrap();
+        field.wells[0].mass = u64::MAX;
+        let before = field.wells[0].clone();
+
+        let result = field.ingest(observation(2, 1, 2.0, 2.0));
+
+        assert!(matches!(result, Err(SgfError::InvalidInput("well mass overflow"))));
+        assert_eq!(field.len(), 1);
+        assert_eq!(field.wells[0], before);
+    }
+
+    #[test]
+    fn rejects_byte_accounting_overflow_without_mutating_window() {
+        let mut window = RecentWindow::new(2, usize::MAX).unwrap();
+        // Exercise the arithmetic guard directly; constructing this byte count from
+        // real payloads would require an impractical allocation.
+        window.bytes = usize::MAX;
+        let record = MemoryRecord::exact_source(
+            1,
+            SessionId::new("overflow").unwrap(),
+            TokenRange::new(TokenPosition::new(0), TokenPosition::new(1)).unwrap(),
+            vec![1],
+        );
+        assert!(window.push(record).is_err());
+        assert!(window.records.is_empty());
+        assert_eq!(window.payload_bytes(), usize::MAX);
     }
 
     #[test]
