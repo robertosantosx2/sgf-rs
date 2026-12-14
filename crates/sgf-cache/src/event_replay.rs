@@ -786,21 +786,37 @@ mod tests {
         }
 
         let mut alias = trace.events[5].clone();
-        if let RuntimeEvent::TransferStarted { source, destination, .. } = &mut alias.event {
+        if let RuntimeEvent::TransferStarted {
+            source,
+            destination,
+            ..
+        } = &mut alias.event
+        {
             *destination = source.clone();
         }
-        assert_eq!(processor.apply(&alias), Err(EventReplayError::TransferRejected));
+        assert_eq!(
+            processor.apply(&alias),
+            Err(EventReplayError::TransferRejected)
+        );
         assert_eq!(processor.metrics().transfers_started, 0);
 
         let (block, source, destination, generation) = match &trace.events[5].event {
-            RuntimeEvent::TransferStarted { block, source, destination, generation, .. } =>
-                (*block, source.clone(), destination.clone(), *generation),
+            RuntimeEvent::TransferStarted {
+                block,
+                source,
+                destination,
+                generation,
+                ..
+            } => (*block, source.clone(), destination.clone(), *generation),
             _ => unreachable!(),
         };
         let destination_published = EventEnvelope::new(
             6,
             generation,
-            RuntimeEvent::ReplicaPublished { block, location: destination.clone() },
+            RuntimeEvent::ReplicaPublished {
+                block,
+                location: destination.clone(),
+            },
         );
         processor.apply(&destination_published).unwrap();
         let duplicate_transfer = EventEnvelope::new(
@@ -820,5 +836,4 @@ mod tests {
         );
         assert_eq!(processor.metrics().transfers_started, 0);
     }
-
 }
