@@ -214,4 +214,30 @@ mod tests {
             ))
         );
     }
+    #[test]
+    fn aborted_transfer_preserves_source_and_never_counts_a_commit() {
+        let mut trace = synthetic_transfer_trace();
+        trace.events.truncate(8);
+        trace.events[6].event = RuntimeEvent::TransferAborted { transfer_id: 1 };
+        trace.events.push(envelope(
+            9,
+            9,
+            RuntimeEvent::SessionClosed {
+                session_id: "session-1".into(),
+            },
+        ));
+
+        let metrics = trace.replay().unwrap();
+
+        assert_eq!(metrics.events, 9);
+        assert_eq!(metrics.transfers_started, 1);
+        assert_eq!(metrics.transfers_committed, 0);
+        assert_eq!(metrics.transfers_aborted, 1);
+        assert_eq!(metrics.evictions_committed, 0);
+        assert_eq!(metrics.logical_blocks, 1);
+        assert_eq!(metrics.active_sessions, 0);
+        assert_eq!(metrics.active_transfers, 0);
+        assert_eq!(metrics.active_pins, 0);
+    }
+
 }
