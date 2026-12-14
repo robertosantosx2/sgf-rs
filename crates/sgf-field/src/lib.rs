@@ -49,7 +49,9 @@ impl RecentWindow {
         let new_bytes = self
             .bytes
             .checked_add(record.payload.len())
-            .ok_or(SgfError::InvalidInput("recent-window byte accounting overflow"))?;
+            .ok_or(SgfError::InvalidInput(
+                "recent-window byte accounting overflow",
+            ))?;
         let mut evicted = Vec::new();
         self.bytes = new_bytes;
         self.records.push_back(record);
@@ -574,7 +576,12 @@ mod tests {
 
         let result = field.ingest(observation(2, 1, 2.0, 2.0));
 
-        assert!(matches!(result, Err(SgfError::InvalidInput("well mass overflow"))));
+        assert!(
+            matches!(
+                result,
+                Err(SgfError::InvalidInput("well mass overflow"))
+            )
+        );
         assert_eq!(field.len(), 1);
         assert_eq!(field.wells[0], before);
     }
