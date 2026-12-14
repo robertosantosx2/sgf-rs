@@ -138,9 +138,121 @@ pub fn attention_error(reference: &[f32], candidate: &[f32]) -> Result<Attention
     })
 }
 
+
+/// Result of comparing one fixed-capacity field against exact full attention.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FieldEvaluation {
+    /// Approximate output produced by the semantic field.
+    pub output: Vec<f32>,
+    /// Component-wise error against exact full attention.
+    pub error: AttentionError,
+    /// Number of resident wells after all observations were ingested.
+    pub resident_slots: usize,
+    /// Total number of input observations represented by the field.
+    pub represented_tokens: u64,
+}
+
+/// Evaluates one deterministic vector workload against exact full attention.
+///
+/// Input keys and values are paired by index. Synthetic provenance is generated
+/// solely to satisfy the field's audit contract; it does not represent a real session.
+///
+/// # Errors
+///
+/// Returns SgfError::InvalidInput for invalid attention inputs, a zero slot
+/// budget, or an input count that cannot be represented by the field's u64 IDs.
+pub fn evaluate_field_attention(
+    query: &[f32],
+    keys: &[Vec<f32>],
+    values: &[Vec<f32>],
+    slot_capacity: usize,
+    weights: sgf_field::MergeWeights,
+) -> Result<FieldEvaluation, SgfError> {
+    use sgf_core::{SessionId, TokenPosition, TokenRange};
+    use sgf_field::{Provenance, SemanticField, TokenObservation};
+
+    let reference = full_attention(query, keys, values)?;
+    let mut field = SemanticField::new(
+        slot_capacity,
+        query.len(),
+        values.first().map_or(0, Vec::len),
+        weights,
+    )?;
+    let session = SessionId::new("synthetic-benchmark")?;
+
+    for (index, (key, value)) in keys.iter().zip(values).enumerate() {
+        let record_id = u64::try_from(index)
+            .map_err(|_| SgfError::InvalidInput("benchmark input count exceeds u64"))?;
+        let end = record_id
+            .checked_add(1)
+            .ok_or(SgfError::InvalidInput("benchmark position exceeds u64"))?;
+        field.ingest(TokenObservation {
+            key: key.clone(),
+            value: value.clone(),
+            position: TokenPosition::new(record_id),
+            provenance: Provenance {
+                record_id,
+                session: session.clone(),
+                range: TokenRange::new(TokenPosition::new(record_id), TokenPosition::new(end))?,
+            },
+        })?;
+    }
+
+    let output = field.attend(query)?;
+    let error = attention_error(&reference, &output)?;
+    Ok(FieldEvaluation {
+        output,
+        error,
+        resident_slots: field.len(),
+        represented_tokens: keys.len() as u64,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn evaluator_reports_exact_control_and_compressed_error() {
+        use sgf_field::MergeWeights;
+
+        let keys = vec![vec![2.0], vec![2.0], vec![2.0]];
+        let values = vec![vec![1.0], vec![3.0], vec![5.0]];
+        let result = evaluate_field_attention(
+            &[0.5],
+            &keys,
+            &values,
+            1,
+            MergeWeights::default(),
+        )
+        .unwrap();
+
+        assert_eq!(result.resident_slots, 1);
+        assert_eq!(result.represented_tokens, 3);
+        assert!(result.error.max_absolute_error < 1e-6);
+        assert!(result.error.mean_squared_error < 1e-12);
+    }
+
+    #[test]
+    fn evaluator_exposes_heterogeneous_key_approximation_error() {
+        use sgf_field::MergeWeights;
+
+        let keys = vec![vec![-4.0], vec![0.0], vec![4.0]];
+        let values = vec![vec![-2.0], vec![0.0], vec![2.0]];
+        let result = evaluate_field_attention(
+            &[1.0],
+            &keys,
+            &values,
+            1,
+            MergeWeights::default(),
+        )
+        .unwrap();
+
+        assert_eq!(result.resident_slots, 1);
+        assert_eq!(result.represented_tokens, 3);
+        assert!(result.error.max_absolute_error > 0.0);
+    }
 
     #[test]
     fn full_attention_is_mean_when_all_keys_are_identical() {
