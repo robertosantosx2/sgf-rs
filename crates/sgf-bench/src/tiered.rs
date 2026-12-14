@@ -337,7 +337,8 @@ impl TieredCache {
                 .is_some_and(|owners| owners.len() > 1);
             if is_shared {
                 let candidate = (resident.last_use, *identity, resident.last_use);
-                if shared.is_none_or(|current| (candidate.0, candidate.1) < (current.0, current.1)) {
+                if shared.is_none_or(|current| (candidate.0, candidate.1) < (current.0, current.1))
+                {
                     shared = Some(candidate);
                 }
             } else {
@@ -347,15 +348,16 @@ impl TieredCache {
                 });
             }
         }
-        let shared_candidate = shared.map(|(_, identity, last_use_request)| {
-            EvictionCandidate::Shared {
-                block: CachedBlock {
-                    identity,
-                    position: cache.get(&identity).map_or(0, |resident| resident.position),
+        let shared_candidate =
+            shared.map(
+                |(_, identity, last_use_request)| EvictionCandidate::Shared {
+                    block: CachedBlock {
+                        identity,
+                        position: cache.get(&identity).map_or(0, |resident| resident.position),
+                    },
+                    last_use_request,
                 },
-                last_use_request,
-            }
-        });
+            );
         self.app
             .select_victim(&private, shared_candidate, self.metrics.requests, self.clock)
             .map(|victim| victim.block.identity)
@@ -397,10 +399,7 @@ impl TieredCache {
             };
             self.host.remove(&victim);
             self.metrics.host_evictions = self.metrics.host_evictions.saturating_add(1);
-            let local_copy_remains = self
-                .local
-                .values()
-                .any(|cache| cache.contains_key(&victim));
+            let local_copy_remains = self.local.values().any(|cache| cache.contains_key(&victim));
             if use_app && !local_copy_remains {
                 self.app.forget_unresident(victim);
                 self.block_sessions.remove(&victim);
@@ -450,15 +449,17 @@ impl TieredCache {
                 });
             }
         }
-        let shared_candidate = shared.map(|(last_use_request, identity)| {
-            EvictionCandidate::Shared {
+        let shared_candidate =
+            shared.map(|(last_use_request, identity)| EvictionCandidate::Shared {
                 block: CachedBlock {
                     identity,
-                    position: self.host.get(&identity).map_or(0, |resident| resident.position),
+                    position: self
+                        .host
+                        .get(&identity)
+                        .map_or(0, |resident| resident.position),
                 },
                 last_use_request,
-            }
-        });
+            });
         self.app
             .select_victim(&private, shared_candidate, self.metrics.requests, self.clock)
             .map(|victim| victim.block.identity)
@@ -470,7 +471,6 @@ impl TieredCache {
                     .map(|(identity, _)| *identity)
             })
     }
-
 }
 
 #[cfg(test)]
