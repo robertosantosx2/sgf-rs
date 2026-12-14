@@ -138,12 +138,20 @@ impl TieredCache {
             match tier {
                 CacheTier::LocalHbm => {
                     self.metrics.local_hits = self.metrics.local_hits.saturating_add(1);
-                    if let Some(resident) = self.local.entry(instance).or_default().get_mut(block) {
+                    if let Some(resident) = self.local.get_mut(&instance).and_then(|cache| cache.get_mut(block)) {
                         resident.last_use = self.clock;
                     }
                 }
                 CacheTier::PeerHbm => {
                     self.metrics.peer_hits = self.metrics.peer_hits.saturating_add(1);
+                    let peer_owner = self.local.iter().find_map(|(owner, cache)| {
+                        (*owner != instance && cache.contains_key(block)).then_some(*owner)
+                    });
+                    if let Some(owner) = peer_owner
+                        && let Some(resident) = self.local.get_mut(&owner).and_then(|cache| cache.get_mut(block))
+                    {
+                        resident.last_use = self.clock;
+                    }
                     self.metrics.peer_promotions = self.metrics.peer_promotions.saturating_add(1);
                     self.metrics.abstract_cost = self
                         .metrics
@@ -153,6 +161,9 @@ impl TieredCache {
                 }
                 CacheTier::Host => {
                     self.metrics.host_hits = self.metrics.host_hits.saturating_add(1);
+                    if let Some(resident) = self.host.get_mut(block) {
+                        resident.last_use = self.clock;
+                    }
                     self.metrics.host_promotions = self.metrics.host_promotions.saturating_add(1);
                     self.metrics.abstract_cost = self
                         .metrics
