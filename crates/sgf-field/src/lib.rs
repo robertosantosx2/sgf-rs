@@ -891,12 +891,11 @@ mod tests {
             assert!(well.value_variance() >= 0.0);
         }
 
-        let expected_mean = values.iter().map(|value| f64::from(*value)).sum::<f64>()
-            / values.len() as f64;
+        let expected_mean =
+            values.iter().map(|value| f64::from(*value)).sum::<f64>() / values.len() as f64;
         let actual_mean = f64::from(field.wells()[0].key_centroid()[0]);
         assert!((actual_mean - expected_mean).abs() <= f64::from(f32::MAX) * 1e-6);
         assert_eq!(field.wells()[0].provenance().len(), values.len());
         assert!(field.attend(&[f32::MAX]).unwrap()[0].is_finite());
     }
-
 }
