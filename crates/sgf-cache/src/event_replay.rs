@@ -229,7 +229,15 @@ impl RuntimeEventProcessor {
                     .directory
                     .get(block)
                     .is_some_and(|entry| entry.replicas().any(|replica| replica == source));
-                if !source_is_registered
+                let destination_is_registered = self
+                    .directory
+                    .get(block)
+                    .is_some_and(|entry| {
+                        entry.replicas().any(|replica| replica == destination)
+                    });
+                if source == destination
+                    || destination_is_registered
+                    || !source_is_registered
                     || !self.pins.contains_key(&(*block, source.clone()))
                     || location_generation(source) != *generation
                     || location_generation(destination) != *generation
@@ -769,4 +777,48 @@ mod tests {
         assert_eq!(processor.generation(), Some(9));
         assert_eq!(processor.metrics().events, 3);
     }
+    #[test]
+    fn transfer_rejects_source_alias_and_preexisting_destination() {
+        let trace = crate::core_replay::synthetic_transfer_trace();
+        let mut processor = RuntimeEventProcessor::new();
+        for event in trace.events.iter().take(5) {
+            processor.apply(event).unwrap();
+        }
+
+        let mut alias = trace.events[5].clone();
+        if let RuntimeEvent::TransferStarted { source, destination, .. } = &mut alias.event {
+            *destination = source.clone();
+        }
+        assert_eq!(processor.apply(&alias), Err(EventReplayError::TransferRejected));
+        assert_eq!(processor.metrics().transfers_started, 0);
+
+        let (block, source, destination, generation) = match &trace.events[5].event {
+            RuntimeEvent::TransferStarted { block, source, destination, generation, .. } =>
+                (*block, source.clone(), destination.clone(), *generation),
+            _ => unreachable!(),
+        };
+        let destination_published = EventEnvelope::new(
+            6,
+            generation,
+            RuntimeEvent::ReplicaPublished { block, location: destination.clone() },
+        );
+        processor.apply(&destination_published).unwrap();
+        let duplicate_transfer = EventEnvelope::new(
+            7,
+            generation,
+            RuntimeEvent::TransferStarted {
+                transfer_id: 2,
+                block,
+                source,
+                destination,
+                generation,
+            },
+        );
+        assert_eq!(
+            processor.apply(&duplicate_transfer),
+            Err(EventReplayError::TransferRejected)
+        );
+        assert_eq!(processor.metrics().transfers_started, 0);
+    }
+
 }
