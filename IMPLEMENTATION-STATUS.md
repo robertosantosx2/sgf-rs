@@ -1,8 +1,8 @@
 # SGF-RS implementation status
 
 **As of:** 2026-12-14  
-**Branch:** `research/semantic-gravity-fields-2026-12-14`  
-**Workspace:** ``
+**Repository:** `robertosantosx2/sgf-rs` · branch `main`  
+**Workspace:** repository root
 
 ## Delivered
 
@@ -20,11 +20,11 @@
 
 ## GitHub validation
 
-GitHub Actions has passed on the preceding Phase 1 baseline: pinned Rust toolchain, Clippy with warnings denied, workspace tests and release build. The new semantic-field implementation is awaiting its own latest-head CI result before MSI validation.
+GitHub Actions run [#1](https://github.com/robertosantosx2/sgf-rs/actions/runs/49265504199) on commit `d8512a186b9d66ae97d0e5c0fcf17a1ada6a9932`: **SUCCESS**. Pinned Rust toolchain, Clippy with warnings denied, workspace tests and release build passed. MSI validation remains the next separate gate.
 
 ## Not yet demonstrated
 
-No MSI build/test, hardware profiling, model-quality experiment, model K/V adapter, RoPE integration or TensorFold integration has been performed. The vector semantic field is not an attention implementation for a real model.
+MSI build/test, hardware profiling, model-quality experiment, model K/V adapter, RoPE integration and TensorFold integration have **NOT BEEN RUN**. The vector semantic field is not an attention implementation for a real model.
 
 ## Known limitations
 
