@@ -42,6 +42,10 @@ Earlier robustness work is documented in [PR #3](https://github.com/robertosanto
 
 A separate local MSI CPU-only validation passed at commit `92995f67a83de52c38508143a008990910837761`. That is historical baseline evidence, not a fresh hardware validation of the later PRs. The parallel PRs were validated through GitHub Actions; no model or GPU workload was run.
 
+## Multi-instance agentic KV research in progress
+
+The CoRE/APP research integration is documented in [research/CORE-APP-REVIEW.md](research/CORE-APP-REVIEW.md), [docs/MULTI-INSTANCE-KV-RESIDENCY.md](docs/MULTI-INSTANCE-KV-RESIDENCY.md), [docs/ADAPTIVE-PREFIX-PORTFOLIO.md](docs/ADAPTIVE-PREFIX-PORTFOLIO.md), and [docs/AGENTIC-KV-TRACE-BENCHMARK.md](docs/AGENTIC-KV-TRACE-BENCHMARK.md). These are specifications and evaluation plans only; no CoRE directory, APP eviction algorithm, trace simulator, multi-instance runtime connector or vLLM/Mooncake integration has been implemented. Paper results remain external and unreproduced.
+
 ## Not yet demonstrated
 
 Model K/V adapter, RoPE integration, real-model attention equivalence, hardware profiling, model-quality experiment and TensorFold integration have **NOT BEEN RUN**. The vector semantic field is not an attention implementation for a real model.
