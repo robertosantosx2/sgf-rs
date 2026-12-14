@@ -411,4 +411,29 @@ mod tests {
         ));
         std::fs::remove_file(path).unwrap();
     }
+
+    #[test]
+    fn rejects_unknown_fidelity_tag_during_open_validation() {
+        let path = path();
+        let mut body = Vec::new();
+        body.extend_from_slice(&1_u64.to_le_bytes());
+        body.extend_from_slice(&0_u64.to_le_bytes());
+        body.extend_from_slice(&1_u64.to_le_bytes());
+        body.extend_from_slice(&1_u16.to_le_bytes());
+        body.extend_from_slice(b"x");
+        body.push(u8::MAX);
+        body.extend_from_slice(&0_u32.to_le_bytes());
+
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(&body);
+        bytes.extend_from_slice(&checksum32(&body).to_le_bytes());
+        std::fs::write(&path, bytes).unwrap();
+
+        assert!(matches!(
+            OrbitalStore::open(&path),
+            Err(SgfError::CorruptData("unknown fidelity value"))
+        ));
+        std::fs::remove_file(path).unwrap();
+    }
 }
