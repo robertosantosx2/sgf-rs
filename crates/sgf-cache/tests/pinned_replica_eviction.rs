@@ -46,39 +46,61 @@ fn block() -> LogicalBlockId {
 }
 
 fn host() -> ReplicaLocation {
-    ReplicaLocation::Host { object: 7, generation: GENERATION }
+    ReplicaLocation::Host {
+        object: 7,
+        generation: GENERATION,
+    }
 }
 
 fn hbm() -> ReplicaLocation {
-    ReplicaLocation::InstanceHbm { instance: 0, allocation: 8, generation: GENERATION }
+    ReplicaLocation::InstanceHbm {
+        instance: 0,
+        allocation: 8,
+        generation: GENERATION,
+    }
 }
 
 fn processor() -> RuntimeEventProcessor {
     let mut processor = RuntimeEventProcessor::new();
-    processor.apply(&EventEnvelope::new(
-        1,
-        GENERATION,
-        RuntimeEvent::RuntimeStarted { manifest: manifest() },
-    )).unwrap();
+    processor
+        .apply(&EventEnvelope::new(
+            1,
+            GENERATION,
+            RuntimeEvent::RuntimeStarted {
+                manifest: manifest(),
+            },
+        ))
+        .unwrap();
     processor
 }
 
 fn apply(processor: &mut RuntimeEventProcessor, sequence: u64, event: RuntimeEvent) {
-    processor.apply(&EventEnvelope::new(sequence, GENERATION, event)).unwrap();
+    processor
+        .apply(&EventEnvelope::new(sequence, GENERATION, event))
+        .unwrap();
 }
-
 #[test]
 fn pinned_replica_eviction_proposal_is_rejected_without_state_mutation() {
     let id = block();
     let location = host();
     let mut processor = processor();
 
-    apply(&mut processor, 2, RuntimeEvent::ReplicaPublished {
-        block: id, location: location.clone(),
-    });
-    apply(&mut processor, 3, RuntimeEvent::PinAcquired {
-        block: id, location: location.clone(),
-    });
+    apply(
+        &mut processor,
+        2,
+        RuntimeEvent::ReplicaPublished {
+            block: id,
+            location: location.clone(),
+        },
+    );
+    apply(
+        &mut processor,
+        3,
+        RuntimeEvent::PinAcquired {
+            block: id,
+            location: location.clone(),
+        },
+    );
     let before = processor.metrics();
 
     let result = processor.apply(&EventEnvelope::new(
