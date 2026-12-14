@@ -1,12 +1,14 @@
 //! Paired CoRE event and APP residency replay for deterministic synthetic workloads.
 //!
-//! The harness validates both state machines over one replay invocation. It does not claim
-//! that CoRE events drive APP decisions: event-to-policy translation remains a separate gate.
+//! Paired deterministic CoRE and APP replay, including prompt-event translation.
+//!
+//! The event adapter forwards prompt observations into the APP policy model. CoRE continues
+//! to validate replica lifecycle; the adapter does not move physical tensors or allocations.
 
 use std::collections::BTreeMap;
 
 use crate::core_replay::CoreReplayTrace;
-use crate::tiered::{TieredCache, TieredConfig, TieredMetrics};
+use crate::tiered::{TieredAccessError, TieredCache, TieredConfig, TieredMetrics};
 use sgf_cache::{
     EventEnvelope, EventReplayError, EventReplayMetrics, LogicalBlockId, RuntimeEvent,
     RuntimeEventProcessor,
@@ -86,6 +88,35 @@ impl CoreAppReplay {
     }
 }
 
+
+/// Failure while validating CoRE events or forwarding prompts into APP.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CoreAppEventError {
+    /// CoRE rejected an event or directory transition.
+    Core(EventReplayError),
+    /// APP rejected the per-session request ordering.
+    App(TieredAccessError),
+}
+
+impl std::fmt::Display for CoreAppEventError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Core(error) => write!(formatter, "CoRE event replay failed: {error}"),
+            Self::App(error) => write!(formatter, "APP event adaptation failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for CoreAppEventError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Core(error) => Some(error),
+            Self::App(error) => Some(error),
+        }
+    }
+}
+
 /// Output from translating a CoRE event stream into APP request observations.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CoreAppEventMetrics {
@@ -123,7 +154,7 @@ impl CoreAppEventAdapter {
     pub fn replay(
         &self,
         events: &[EventEnvelope],
-    ) -> Result<CoreAppEventMetrics, EventReplayError> {
+    ) -> Result<CoreAppEventMetrics, CoreAppEventError> {
         let mut processor = RuntimeEventProcessor::new();
         let mut tiered = TieredCache::new(self.tiered_config);
         let mut block_ids = BTreeMap::<LogicalBlockId, u64>::new();
@@ -133,7 +164,7 @@ impl CoreAppEventAdapter {
         let mut prefix_frontiers = Vec::new();
 
         for envelope in events {
-            processor.apply(envelope)?;
+            processor.apply(envelope).map_err(CoreAppEventError::Core)?;
             if let RuntimeEvent::PromptObserved {
                 session_id,
                 request_sequence,
@@ -154,13 +185,13 @@ impl CoreAppEventAdapter {
                     });
                     prompt.push(identity);
                 }
-                let frontier = tiered.access_agentic(
+                let frontier = tiered.access_agentic_ordered(
                     self.instance,
                     session,
                     *request_sequence,
                     envelope.sequence,
                     &prompt,
-                );
+                ).map_err(CoreAppEventError::App)?;
                 prefix_frontiers.push(frontier);
             }
         }
@@ -326,4 +357,33 @@ mod tests {
         assert_eq!(result.tiered.requests, 2);
         assert_eq!(result.prefix_frontiers, vec![0, 1]);
     }
+    #[test]
+    fn event_adapter_rejects_non_monotonic_session_request_before_returning_metrics() {
+        let mut trace = synthetic_transfer_trace();
+        let duplicate_prompt = trace.events[2].event.clone();
+        trace.events.insert(10, EventEnvelope::new(11, 9, duplicate_prompt));
+        trace.events[11].sequence = 12;
+
+        let result = CoreAppEventAdapter {
+            instance: 0,
+            tiered_config: TieredConfig {
+                local_capacity_blocks: 2,
+                host_capacity_blocks: 4,
+                peer_cost: 3,
+                host_cost: 8,
+                recompute_cost: 20,
+            },
+        }
+        .replay(&trace.events);
+
+        assert!(matches!(
+            result,
+            Err(CoreAppEventError::App(TieredAccessError::NonMonotonicRequest {
+                session: 1,
+                previous: 1,
+                observed: 1,
+            }))
+        ));
+    }
+
 }
