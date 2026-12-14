@@ -314,11 +314,10 @@ impl TieredCache {
                     resident.position,
                     resident.last_use_request,
                     use_app,
-                ) {
-                    if use_app {
-                        self.app.forget_unresident(victim);
-                        self.block_sessions.remove(&victim);
-                    }
+                ) && use_app
+                {
+                    self.app.forget_unresident(victim);
+                    self.block_sessions.remove(&victim);
                 }
             } else {
                 return false;
@@ -408,16 +407,13 @@ impl TieredCache {
         if self.config.host_capacity_blocks == 0 {
             return false;
         }
-        if self.host.contains_key(&block) {
-            self.host.insert(
-                block,
-                Resident {
-                    last_use,
-                    last_use_request,
-                    session,
-                    position,
-                },
-            );
+        if let std::collections::btree_map::Entry::Occupied(mut entry) = self.host.entry(block) {
+            entry.insert(Resident {
+                last_use,
+                last_use_request,
+                session,
+                position,
+            });
             return true;
         }
         if self.host.len() >= self.config.host_capacity_blocks {
