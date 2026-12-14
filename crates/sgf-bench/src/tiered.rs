@@ -1,7 +1,9 @@
 //! Multi-tier exact-prefix residency simulator with abstract transfer costs.
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use sgf_recall::app::{AdaptivePrefixPortfolio, CachedBlock, EvictionCandidate};
 
 /// Relative storage tier used by the abstract simulator.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -64,6 +66,8 @@ pub struct TieredMetrics {
 #[derive(Clone, Copy, Debug)]
 struct Resident {
     last_use: u64,
+    session: u64,
+    position: usize,
 }
 
 /// Multi-instance HBM plus one shared host tier.
@@ -77,6 +81,8 @@ pub struct TieredCache {
     host: BTreeMap<u64, Resident>,
     clock: u64,
     metrics: TieredMetrics,
+    app: AdaptivePrefixPortfolio,
+    block_sessions: BTreeMap<u64, BTreeSet<u64>>,
 }
 
 impl TieredCache {
@@ -89,6 +95,8 @@ impl TieredCache {
             host: BTreeMap::new(),
             clock: 0,
             metrics: TieredMetrics::default(),
+            app: AdaptivePrefixPortfolio::default(),
+            block_sessions: BTreeMap::new(),
         }
     }
 
@@ -130,11 +138,52 @@ impl TieredCache {
         CacheTier::Miss
     }
 
-    /// Replays one request and returns its prefix-closed reachable frontier.
+    /// Replays one request with the baseline local-LRU eviction policy.
+    ///
+    /// This compatibility entry point intentionally does not update APP session state.
     pub fn access(&mut self, instance: u32, prompt: &[u64]) -> usize {
+        self.access_internal(instance, 0, self.metrics.requests.saturating_add(1), self.clock, prompt, false)
+    }
+
+    /// Replays one agentic request and uses APP to choose local and host eviction victims.
+    ///
+    /// Session and request identifiers must be stable within one replay. Prompt block IDs
+    /// are synthetic exact-prefix identities for this simulator, not production digests.
+    pub fn access_agentic(
+        &mut self,
+        instance: u32,
+        session: u64,
+        request_index: u64,
+        monotonic_ms: u64,
+        prompt: &[u64],
+    ) -> usize {
+        self.access_internal(instance, session, request_index, monotonic_ms, prompt, true)
+    }
+
+    fn access_internal(
+        &mut self,
+        instance: u32,
+        session: u64,
+        request_index: u64,
+        monotonic_ms: u64,
+        prompt: &[u64],
+        use_app: bool,
+    ) -> usize {
+        if use_app {
+            self.app
+                .observe_request(session, request_index, monotonic_ms, prompt);
+            for block in prompt {
+                let owners = self.block_sessions.entry(*block).or_default();
+                owners.insert(session);
+                if owners.len() > 1 {
+                    self.app.mark_shared(*block);
+                }
+            }
+        }
+
         self.metrics.requests = self.metrics.requests.saturating_add(1);
         let mut frontier = 0;
-        for block in prompt {
+        for (position, block) in prompt.iter().enumerate() {
             self.clock = self.clock.saturating_add(1);
             let tier = self.locate(instance, *block);
             match tier {
@@ -166,7 +215,7 @@ impl TieredCache {
                         .metrics
                         .abstract_cost
                         .saturating_add(self.config.peer_cost);
-                    let _ = self.insert_local(instance, *block);
+                    let _ = self.insert_local(instance, *block, session, position, use_app);
                 }
                 CacheTier::Host => {
                     self.metrics.host_hits = self.metrics.host_hits.saturating_add(1);
@@ -178,7 +227,7 @@ impl TieredCache {
                         .metrics
                         .abstract_cost
                         .saturating_add(self.config.host_cost);
-                    if self.insert_local(instance, *block) {
+                    if self.insert_local(instance, *block, session, position, use_app) {
                         self.host.remove(block);
                     }
                 }
@@ -187,7 +236,6 @@ impl TieredCache {
             frontier += 1;
         }
 
-        // Every block after the first hole must be recomputed, even if a later copy exists.
         let recomputed = prompt.len().saturating_sub(frontier) as u64;
         self.metrics.misses = self.metrics.misses.saturating_add(recomputed);
         self.metrics.abstract_cost = self
@@ -195,71 +243,232 @@ impl TieredCache {
             .abstract_cost
             .saturating_add(self.config.recompute_cost.saturating_mul(recomputed));
 
-        // Prefill creates the remaining suffix in the requesting instance.
-        for block in prompt.iter().skip(frontier) {
+        for (position, block) in prompt.iter().enumerate().skip(frontier) {
             self.clock = self.clock.saturating_add(1);
-            let _ = self.insert_local(instance, *block);
+            let _ = self.insert_local(instance, *block, session, position, use_app);
         }
         frontier
     }
 
-    fn insert_local(&mut self, instance: u32, block: u64) -> bool {
+    fn insert_local(
+        &mut self,
+        instance: u32,
+        block: u64,
+        session: u64,
+        position: usize,
+        use_app: bool,
+    ) -> bool {
         if self.config.local_capacity_blocks == 0 {
             return false;
         }
-        let evicted = {
-            let cache = self.local.entry(instance).or_default();
-            if !cache.contains_key(&block) && cache.len() >= self.config.local_capacity_blocks {
-                let victim = cache
-                    .iter()
-                    .min_by_key(|(identity, resident)| (resident.last_use, **identity))
-                    .map(|(identity, _)| *identity);
-                victim.and_then(|identity| {
-                    cache.remove(&identity).map(|resident| (identity, resident))
-                })
-            } else {
-                None
-            }
-        };
-        if let Some((victim, resident)) = evicted {
-            self.metrics.local_evictions = self.metrics.local_evictions.saturating_add(1);
-            let peer_copy_remains = self
+        let is_present = self
+            .local
+            .get(&instance)
+            .is_some_and(|cache| cache.contains_key(&block));
+        if !is_present
+            && self
                 .local
-                .iter()
-                .any(|(owner, cache)| *owner != instance && cache.contains_key(&victim));
-            if peer_copy_remains {
-                self.metrics.duplicate_hbm_reclaims =
-                    self.metrics.duplicate_hbm_reclaims.saturating_add(1);
+                .get(&instance)
+                .is_some_and(|cache| cache.len() >= self.config.local_capacity_blocks)
+        {
+            let victim = self.select_local_victim(instance, use_app);
+            if let Some(victim) = victim
+                && let Some(resident) = self
+                    .local
+                    .get_mut(&instance)
+                    .and_then(|cache| cache.remove(&victim))
+            {
+                self.metrics.local_evictions = self.metrics.local_evictions.saturating_add(1);
+                let peer_copy_remains = self
+                    .local
+                    .iter()
+                    .any(|(owner, cache)| *owner != instance && cache.contains_key(&victim));
+                if peer_copy_remains {
+                    self.metrics.duplicate_hbm_reclaims =
+                        self.metrics.duplicate_hbm_reclaims.saturating_add(1);
+                } else if !self.insert_host(
+                    victim,
+                    resident.last_use,
+                    resident.session,
+                    resident.position,
+                    use_app,
+                ) {
+                    if use_app {
+                        self.app.forget_unresident(victim);
+                        self.block_sessions.remove(&victim);
+                    }
+                }
             } else {
-                self.insert_host(victim, resident.last_use);
+                return false;
             }
         }
         self.local.entry(instance).or_default().insert(
             block,
             Resident {
                 last_use: self.clock,
+                session,
+                position,
             },
         );
         true
     }
 
-    fn insert_host(&mut self, block: u64, last_use: u64) {
-        if self.config.host_capacity_blocks == 0 {
-            return;
+    fn select_local_victim(&self, instance: u32, use_app: bool) -> Option<u64> {
+        let cache = self.local.get(&instance)?;
+        if !use_app {
+            return cache
+                .iter()
+                .min_by_key(|(identity, resident)| (resident.last_use, **identity))
+                .map(|(identity, _)| *identity);
         }
-        if !self.host.contains_key(&block)
-            && self.host.len() >= self.config.host_capacity_blocks
-            && let Some(victim) = self
+
+        let mut private = Vec::new();
+        let mut shared: Option<(u64, u64, u64)> = None;
+        for (identity, resident) in cache {
+            let block = CachedBlock {
+                identity: *identity,
+                position: resident.position,
+            };
+            let is_shared = self
+                .block_sessions
+                .get(identity)
+                .is_some_and(|owners| owners.len() > 1);
+            if is_shared {
+                let candidate = (resident.last_use, *identity, resident.last_use);
+                if shared.is_none_or(|current| (candidate.0, candidate.1) < (current.0, current.1)) {
+                    shared = Some(candidate);
+                }
+            } else {
+                private.push(EvictionCandidate::Private {
+                    session: resident.session,
+                    block,
+                });
+            }
+        }
+        let shared_candidate = shared.map(|(_, identity, last_use_request)| {
+            EvictionCandidate::Shared {
+                block: CachedBlock {
+                    identity,
+                    position: cache.get(&identity).map_or(0, |resident| resident.position),
+                },
+                last_use_request,
+            }
+        });
+        self.app
+            .select_victim(&private, shared_candidate, self.metrics.requests, self.clock)
+            .map(|victim| victim.block.identity)
+            .filter(|identity| cache.contains_key(identity))
+            .or_else(|| {
+                cache
+                    .iter()
+                    .min_by_key(|(identity, resident)| (resident.last_use, **identity))
+                    .map(|(identity, _)| *identity)
+            })
+    }
+
+    fn insert_host(
+        &mut self,
+        block: u64,
+        last_use: u64,
+        session: u64,
+        position: usize,
+        use_app: bool,
+    ) -> bool {
+        if self.config.host_capacity_blocks == 0 {
+            return false;
+        }
+        if self.host.contains_key(&block) {
+            self.host.insert(
+                block,
+                Resident {
+                    last_use,
+                    session,
+                    position,
+                },
+            );
+            return true;
+        }
+        if self.host.len() >= self.config.host_capacity_blocks {
+            let victim = self.select_host_victim(use_app);
+            let Some(victim) = victim else {
+                return false;
+            };
+            self.host.remove(&victim);
+            self.metrics.host_evictions = self.metrics.host_evictions.saturating_add(1);
+            let local_copy_remains = self
+                .local
+                .values()
+                .any(|cache| cache.contains_key(&victim));
+            if use_app && !local_copy_remains {
+                self.app.forget_unresident(victim);
+                self.block_sessions.remove(&victim);
+            }
+        }
+        self.host.insert(
+            block,
+            Resident {
+                last_use,
+                session,
+                position,
+            },
+        );
+        true
+    }
+
+    fn select_host_victim(&self, use_app: bool) -> Option<u64> {
+        if self.host.is_empty() {
+            return None;
+        }
+        if !use_app {
+            return self
                 .host
                 .iter()
                 .min_by_key(|(identity, resident)| (resident.last_use, **identity))
-                .map(|(identity, _)| *identity)
-        {
-            self.host.remove(&victim);
-            self.metrics.host_evictions = self.metrics.host_evictions.saturating_add(1);
+                .map(|(identity, _)| *identity);
         }
-        self.host.insert(block, Resident { last_use });
+        let mut private = Vec::new();
+        let mut shared: Option<(u64, u64)> = None;
+        for (identity, resident) in &self.host {
+            let is_shared = self
+                .block_sessions
+                .get(identity)
+                .is_some_and(|owners| owners.len() > 1);
+            if is_shared {
+                let candidate = (resident.last_use, *identity);
+                if shared.is_none_or(|current| candidate < current) {
+                    shared = Some(candidate);
+                }
+            } else {
+                private.push(EvictionCandidate::Private {
+                    session: resident.session,
+                    block: CachedBlock {
+                        identity: *identity,
+                        position: resident.position,
+                    },
+                });
+            }
+        }
+        let shared_candidate = shared.map(|(last_use_request, identity)| {
+            EvictionCandidate::Shared {
+                block: CachedBlock {
+                    identity,
+                    position: self.host.get(&identity).map_or(0, |resident| resident.position),
+                },
+                last_use_request,
+            }
+        });
+        self.app
+            .select_victim(&private, shared_candidate, self.metrics.requests, self.clock)
+            .map(|victim| victim.block.identity)
+            .filter(|identity| self.host.contains_key(identity))
+            .or_else(|| {
+                self.host
+                    .iter()
+                    .min_by_key(|(identity, resident)| (resident.last_use, **identity))
+                    .map(|(identity, _)| *identity)
+            })
     }
+
 }
 
 #[cfg(test)]
