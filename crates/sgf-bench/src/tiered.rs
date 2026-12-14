@@ -616,4 +616,24 @@ mod tests {
         assert_eq!(host_cache.access(0, &[1]), 1);
         assert_eq!(host_cache.locate(0, 1), CacheTier::Host);
     }
+
+    #[test]
+    fn shared_prefix_remains_reachable_from_peer_after_cross_session_pressure() {
+        let mut cache = TieredCache::new(TieredConfig {
+            local_capacity_blocks: 2,
+            host_capacity_blocks: 4,
+            peer_cost: 3,
+            host_cost: 8,
+            recompute_cost: 20,
+        });
+
+        cache.access_agentic(0, 10, 1, 100, &[70, 71]);
+        cache.access_agentic(0, 20, 1, 200, &[70, 72]);
+
+        assert_ne!(cache.locate(0, 70), CacheTier::Miss);
+        assert_eq!(cache.access_agentic(1, 30, 1, 300, &[70, 73]), 1);
+        assert_eq!(cache.locate(1, 70), CacheTier::LocalHbm);
+        assert_ne!(cache.locate(0, 70), CacheTier::Miss);
+        assert!(cache.metrics().peer_hits + cache.metrics().host_hits >= 1);
+    }
 }
