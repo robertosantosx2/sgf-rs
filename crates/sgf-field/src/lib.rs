@@ -748,4 +748,79 @@ mod tests {
         assert!(field.ingest(bad).is_err());
         assert!(field.is_empty());
     }
+
+    #[test]
+    fn capacity_one_merge_preserves_weighted_centroids_and_variance() {
+        let observations = [
+            (0_u64, 1.0_f32, 2.0_f32),
+            (1, 3.0, -1.0),
+            (2, -2.0, 4.0),
+            (3, 5.0, 3.0),
+            (4, 0.5, -2.0),
+        ];
+        let mut field = SemanticField::new(1, 1, 1, MergeWeights::default()).unwrap();
+        for (position, key, value) in observations {
+            field
+                .ingest(observation(position + 1, position, key, value))
+                .unwrap();
+            assert_eq!(field.len(), 1);
+            assert_eq!(field.wells()[0].mass(), position + 1);
+        }
+
+        let key_mean = observations
+            .iter()
+            .map(|(_, key, _)| f64::from(*key))
+            .sum::<f64>()
+            / observations.len() as f64;
+        let value_mean = observations
+            .iter()
+            .map(|(_, _, value)| f64::from(*value))
+            .sum::<f64>()
+            / observations.len() as f64;
+        let key_variance = observations
+            .iter()
+            .map(|(_, key, _)| (f64::from(*key) - key_mean).powi(2))
+            .sum::<f64>()
+            / observations.len() as f64;
+        let value_variance = observations
+            .iter()
+            .map(|(_, _, value)| (f64::from(*value) - value_mean).powi(2))
+            .sum::<f64>()
+            / observations.len() as f64;
+        let well = &field.wells()[0];
+
+        assert!((f64::from(well.key_centroid()[0]) - key_mean).abs() < 1e-6);
+        assert!((f64::from(well.value_centroid()[0]) - value_mean).abs() < 1e-6);
+        assert!((well.key_variance() - key_variance).abs() < 1e-6);
+        assert!((well.value_variance() - value_variance).abs() < 1e-6);
+        assert_eq!(well.provenance().len(), observations.len());
+    }
+
+    #[test]
+    fn zero_cost_ties_choose_the_first_pair_deterministically() {
+        let weights = MergeWeights {
+            key_distance: 0.0,
+            value_distance: 0.0,
+            accumulated_dispersion: 0.0,
+            relative_position_gap: 0.0,
+        };
+        let mut field = SemanticField::new(2, 1, 1, weights).unwrap();
+        field.ingest(observation(1, 0, 1.0, 10.0)).unwrap();
+        field.ingest(observation(2, 1, 2.0, 20.0)).unwrap();
+        let event = field.ingest(observation(3, 2, 3.0, 30.0)).unwrap().unwrap();
+
+        assert_eq!(event.left_mass, 1);
+        assert_eq!(event.right_mass, 1);
+        assert_eq!(event.merged_mass, 2);
+        assert_eq!(event.cost, 0.0);
+        assert!(field.wells().iter().any(|well| {
+            well.mass() == 2
+                && well
+                    .provenance()
+                    .iter()
+                    .map(|source| source.record_id)
+                    .collect::<Vec<_>>()
+                    == vec![1, 2]
+        }));
+    }
 }
