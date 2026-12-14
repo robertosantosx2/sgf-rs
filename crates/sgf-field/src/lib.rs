@@ -823,4 +823,45 @@ mod tests {
                     == vec![1, 2]
         }));
     }
+    #[test]
+    fn multidimensional_replay_preserves_mass_provenance_and_vector_shapes() {
+        let mut left = SemanticField::new(4, 3, 2, MergeWeights::default()).unwrap();
+        let mut right = SemanticField::new(4, 3, 2, MergeWeights::default()).unwrap();
+
+        for index in 0..96_u64 {
+            let observation = TokenObservation {
+                key: vec![
+                    (index % 17) as f32 / 17.0,
+                    (index % 11) as f32 / 11.0,
+                    (index % 7) as f32 / 7.0,
+                ],
+                value: vec![
+                    (index % 13) as f32 / 13.0,
+                    (index % 5) as f32 / 5.0,
+                ],
+                position: TokenPosition::new(index),
+                provenance: source(index + 1, index),
+            };
+
+            let left_event = left.ingest(observation.clone()).unwrap();
+            let right_event = right.ingest(observation).unwrap();
+
+            assert_eq!(left_event, right_event);
+            assert_eq!(left.wells(), right.wells());
+            assert!(left.len() <= left.capacity());
+            assert_eq!(left.wells().iter().map(Well::mass).sum::<u64>(), index + 1);
+            assert_eq!(
+                left.wells().iter().map(|well| well.provenance().len()).sum::<usize>(),
+                (index + 1) as usize
+            );
+            assert!(left.wells().iter().all(|well| {
+                well.key_centroid().len() == 3
+                    && well.value_centroid().len() == 2
+                    && well.key_centroid().iter().all(|value| value.is_finite())
+                    && well.value_centroid().iter().all(|value| value.is_finite())
+                    && well.mass() as usize == well.provenance().len()
+            }));
+        }
+    }
+
 }
