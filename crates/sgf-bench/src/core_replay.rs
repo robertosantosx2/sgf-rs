@@ -214,6 +214,7 @@ mod tests {
             ))
         );
     }
+
     #[test]
     fn aborted_transfer_preserves_source_and_never_counts_a_commit() {
         let mut trace = synthetic_transfer_trace();
