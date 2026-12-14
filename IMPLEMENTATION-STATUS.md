@@ -50,11 +50,11 @@ A separate local MSI CPU-only validation passed at commit `92995f67a83de52c38508
 ## Multi-instance agentic KV implementation
 
 The CoRE/APP research and design remain documented in [research/CORE-APP-REVIEW.md](research/CORE-APP-REVIEW.md), [docs/MULTI-INSTANCE-KV-RESIDENCY.md](docs/MULTI-INSTANCE-KV-RESIDENCY.md), [docs/ADAPTIVE-PREFIX-PORTFOLIO.md](docs/ADAPTIVE-PREFIX-PORTFOLIO.md), and [docs/AGENTIC-KV-TRACE-BENCHMARK.md](docs/AGENTIC-KV-TRACE-BENCHMARK.md). Initial pure-Rust components now exist:
-- `sgf-cache`: in-process exact-KV directory, per-replica pins, duplicate-HBM reclamation, last-copy protection and source-pinned generation-fenced destination publication.
-- `sgf-recall::app`: rewrite-aware APP statistics and victim arbitration; the caller supplies private/shared candidates and performs physical eviction.
+- `sgf-cache`: in-process exact-KV directory, per-replica pins, duplicate-HBM reclamation, transfer-safe last-copy protection, explicit unpinned final-copy eviction, and source-pinned generation-fenced destination publication; regression tests cover stale generations and pinned duplicate reclamation.
+- `sgf-recall::app`: rewrite-aware APP statistics and victim arbitration over caller-supplied candidates; `sgf-bench::tiered` constructs candidates and simulates APP-driven local/host eviction.
 - `sgf-bench::simulator`: unit-capacity per-instance LRU versus coordinated logical residency.
 - `sgf-bench::tiered`: local/peer/host block simulator with abstract transfer/recompute cost units; APP-aware local and host eviction plus an LRU baseline.
-- `sgf-bench::traces`: deterministic synthetic interleaved agentic traces and paired replay for single-pool baselines and three-tier LRU-versus-APP policies.
+- `sgf-bench::traces`: deterministic synthetic interleaved agentic traces and paired replay for single-pool LRU/coordinated baselines and three-tier LRU-versus-APP policies; think-time metadata feeds APP's wall-clock model.
 
 See [Agentic KV simulator usage](docs/AGENTIC-KV-SIMULATOR.md) for APIs, reproducibility and exact limits. APP and the tiered simulator now share a synthetic event-replay path. The CoRE directory and transfer transactions remain separate models and are not yet wired into that event engine. No component moves tensors, implements a distributed directory/runtime connector, replays real public agent traces, or measures TTFT. Paper results remain external and unreproduced.
 
@@ -66,8 +66,10 @@ Recent implementation work was reviewed and squash-merged in [PR #32](https://gi
 - [PR #50 — explicit unpinned final-replica eviction](https://github.com/robertosantosx2/sgf-rs/pull/50).
 - [PR #51 — APP-aware tiered HBM/host eviction](https://github.com/robertosantosx2/sgf-rs/pull/51).
 - [PR #52 — prefix simulator occupancy and ordering invariants](https://github.com/robertosantosx2/sgf-rs/pull/52).
+- [PR #53 — paired APP/LRU three-tier synthetic trace replay](https://github.com/robertosantosx2/sgf-rs/pull/53).
+- [PR #54 — CoRE replica generation and pinning invariants](https://github.com/robertosantosx2/sgf-rs/pull/54).
 
-All four PR heads passed the complete BeautifulRust GitHub Actions workflow before squash merge. No MSI/model/GPU validation was performed for this batch.
+All six PR heads passed the complete BeautifulRust GitHub Actions workflow before squash merge. No MSI/model/GPU validation was performed for this batch.
 
 ## Not yet demonstrated
 
