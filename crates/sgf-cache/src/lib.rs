@@ -1,6 +1,8 @@
 //! Exact-KV identity, global residency directory and safe transfer transitions.
 #![forbid(unsafe_code)]
 
+pub mod event_replay;
+pub use event_replay::{EventReplayError, EventReplayMetrics, RuntimeEventProcessor};
 pub mod events;
 pub mod identity;
 pub use events::{EventEnvelope, EventError, RuntimeEvent, EVENT_PROTOCOL_VERSION};
