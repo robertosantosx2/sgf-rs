@@ -162,17 +162,17 @@ impl TieredCache {
                         self.host.remove(block);
                     }
                 }
-                CacheTier::Miss => {
-                    self.metrics.misses = self.metrics.misses.saturating_add(1);
-                    self.metrics.abstract_cost = self
-                        .metrics
-                        .abstract_cost
-                        .saturating_add(self.config.recompute_cost);
-                    break;
-                }
+                CacheTier::Miss => break,
             }
             frontier += 1;
         }
+
+        // Every block after the first hole must be recomputed, even if a later copy exists.
+        let recomputed = prompt.len().saturating_sub(frontier) as u64;
+        self.metrics.misses = self.metrics.misses.saturating_add(recomputed);
+        self.metrics.abstract_cost = self.metrics.abstract_cost.saturating_add(
+            self.config.recompute_cost.saturating_mul(recomputed),
+        );
 
         // Prefill creates the remaining suffix in the requesting instance.
         for block in prompt.iter().skip(frontier) {
