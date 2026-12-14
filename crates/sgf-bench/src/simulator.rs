@@ -1,7 +1,7 @@
 //! Deterministic event simulator for exact-prefix cache residency policies.
 #![forbid(unsafe_code)]
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One request in a deterministic, globally ordered multi-instance trace.
 #[derive(Clone, Debug, Eq, PartialEq)]
