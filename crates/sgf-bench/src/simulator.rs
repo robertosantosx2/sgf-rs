@@ -29,6 +29,10 @@ pub struct ReplayMetrics {
     pub evictions: u64,
     /// Number of requests whose complete prompt prefix was resident.
     pub full_prefix_hits: u64,
+    /// Maximum number of physical block entries resident at one time across all pools.
+    pub peak_resident_blocks: usize,
+    /// Number of physical block entries resident after the final request.
+    pub final_resident_blocks: usize,
 }
 
 /// Cache policy used by the abstract simulator.
@@ -109,6 +113,13 @@ pub fn replay_trace(
             }
             cache.insert(*identity, Resident { last_use: clock });
         }
+
+        let resident_blocks = match policy {
+            ResidencyPolicy::PerInstanceLru => local.values().map(BTreeMap::len).sum(),
+            ResidencyPolicy::CoordinatedGlobal => global.len(),
+        };
+        metrics.peak_resident_blocks = metrics.peak_resident_blocks.max(resident_blocks);
+        metrics.final_resident_blocks = resident_blocks;
     }
     metrics
 }
@@ -132,6 +143,38 @@ mod tests {
             instance,
             session,
             blocks: blocks.to_vec(),
+        }
+    }
+
+    #[test]
+    fn both_residency_policies_respect_their_declared_aggregate_capacity() {
+        let trace = [
+            request(1, 0, 1, &[1, 2, 3]),
+            request(2, 1, 2, &[1, 4, 5]),
+            request(3, 0, 1, &[6, 7]),
+            request(4, 1, 2, &[8, 9]),
+        ];
+        for policy in [ResidencyPolicy::PerInstanceLru, ResidencyPolicy::CoordinatedGlobal] {
+            let metrics = replay_trace(&trace, 3, 2, policy);
+            assert!(metrics.peak_resident_blocks <= 6);
+            assert!(metrics.final_resident_blocks <= 6);
+        }
+    }
+
+    #[test]
+    fn unique_sequence_numbers_make_replay_independent_of_input_order() {
+        let ordered = [
+            request(1, 0, 1, &[1, 2]),
+            request(2, 1, 2, &[1, 2]),
+            request(3, 0, 1, &[1, 3]),
+            request(4, 1, 2, &[4, 5]),
+        ];
+        let shuffled = [ordered[2].clone(), ordered[0].clone(), ordered[3].clone(), ordered[1].clone()];
+        for policy in [ResidencyPolicy::PerInstanceLru, ResidencyPolicy::CoordinatedGlobal] {
+            assert_eq!(
+                replay_trace(&ordered, 3, 2, policy),
+                replay_trace(&shuffled, 3, 2, policy)
+            );
         }
     }
 
