@@ -170,6 +170,8 @@ pub fn evaluate_field_attention(
     use sgf_core::{SessionId, TokenPosition, TokenRange};
     use sgf_field::{Provenance, SemanticField, TokenObservation};
 
+    let represented_tokens = u64::try_from(keys.len())
+        .map_err(|_| SgfError::InvalidInput("benchmark input count exceeds u64"))?;
     let reference = full_attention(query, keys, values)?;
     let mut field = SemanticField::new(
         slot_capacity,
@@ -203,7 +205,7 @@ pub fn evaluate_field_attention(
         output,
         error,
         resident_slots: field.len(),
-        represented_tokens: keys.len() as u64,
+        represented_tokens,
     })
 }
 
