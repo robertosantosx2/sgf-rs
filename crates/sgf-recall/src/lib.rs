@@ -61,6 +61,7 @@ pub struct WriteSignals {
 }
 
 /// Explicit weights and threshold for the independent write-gate heuristic.
+/// Computed scores saturate at `f32::MAX` rather than becoming infinite.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WritePolicy {
     /// Multiplier applied to the normalized surprisal signal.
@@ -155,8 +156,8 @@ impl WritePolicy {
             return Ok(WriteDecision::SkipSensitive);
         }
 
-        let mut score =
-            signals.surprisal * self.surprisal_weight + signals.novelty * self.novelty_weight;
+        let mut score = f64::from(signals.surprisal) * f64::from(self.surprisal_weight)
+            + f64::from(signals.novelty) * f64::from(self.novelty_weight);
         let mut reasons = Vec::new();
         if signals.surprisal > 0.0 {
             reasons.push(WriteReason::Surprisal);
@@ -165,14 +166,15 @@ impl WritePolicy {
             reasons.push(WriteReason::Novelty);
         }
         if signals.explicit_fact {
-            score += self.explicit_fact_bonus;
+            score += f64::from(self.explicit_fact_bonus);
             reasons.push(WriteReason::ExplicitFact);
         }
         if signals.named_entity {
-            score += self.named_entity_bonus;
+            score += f64::from(self.named_entity_bonus);
             reasons.push(WriteReason::NamedEntity);
         }
 
+        let score = score.min(f64::from(f32::MAX)) as f32;
         if score >= self.threshold {
             Ok(WriteDecision::Store { score, reasons })
         } else {
@@ -241,6 +243,32 @@ mod tests {
             })
             .unwrap();
         assert!(matches!(decision, WriteDecision::Store { .. }));
+    }
+
+
+    #[test]
+    fn score_saturates_for_large_finite_policy_weights() {
+        let policy = WritePolicy {
+            surprisal_weight: f32::MAX,
+            novelty_weight: f32::MAX,
+            explicit_fact_bonus: f32::MAX,
+            named_entity_bonus: f32::MAX,
+            threshold: f32::MAX,
+        };
+        let decision = policy
+            .evaluate(WriteSignals {
+                surprisal: 1.0,
+                novelty: 1.0,
+                explicit_fact: true,
+                named_entity: true,
+                sensitive: false,
+            })
+            .unwrap();
+
+        assert!(matches!(
+            decision,
+            WriteDecision::Store { score, .. } if score == f32::MAX && score.is_finite()
+        ));
     }
 
     #[test]
