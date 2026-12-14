@@ -10,6 +10,7 @@ use sgf_cache::{
 };
 
 /// An ordered synthetic CoRE event stream.
+#[non_exhaustive]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CoreReplayTrace {
     /// Events in engine emission order.
@@ -17,6 +18,12 @@ pub struct CoreReplayTrace {
 }
 
 impl CoreReplayTrace {
+    /// Creates a trace from ordered engine events.
+    #[must_use]
+    pub fn new(events: Vec<EventEnvelope>) -> Self {
+        Self { events }
+    }
+
     /// Replays the trace against a fresh in-memory CoRE event processor.
     ///
     /// # Errors
@@ -88,7 +95,7 @@ pub fn synthetic_transfer_trace() -> CoreReplayTrace {
             sequence: 1,
             arena_generation: generation,
             event: RuntimeEvent::RuntimeStarted {
-                manifest: Box::new(manifest),
+                manifest,
             },
         },
         envelope(
@@ -174,16 +181,11 @@ pub fn synthetic_transfer_trace() -> CoreReplayTrace {
             },
         ),
     ];
-    CoreReplayTrace { events }
+    CoreReplayTrace::new(events)
 }
 
 fn envelope(sequence: u64, generation: u64, event: RuntimeEvent) -> EventEnvelope {
-    EventEnvelope {
-        protocol_version: EVENT_PROTOCOL_VERSION,
-        sequence,
-        arena_generation: generation,
-        event,
-    }
+    EventEnvelope::new(sequence, generation, event)
 }
 
 #[cfg(test)]
