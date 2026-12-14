@@ -48,16 +48,17 @@ Run the deterministic synthetic matrix with:
 cargo run --release -p sgf-bench --example sweep > sgf-field-sweep.csv
 ```
 
-The example uses a fixed 64-bit seed derived from token count, vector dimension and dispersion. It emits one CSV row per configuration and does not require external crates or network access. The current matrix covers:
+The example uses five deterministic 64-bit seeds per workload shape. Each seed is derived from token count, vector dimension, key dispersion and replicate index. It emits one CSV row per configuration and does not require external crates or network access. The current matrix covers:
 
 - 64 and 256 observations;
 - key/value dimensions 4 and 16;
 - slot budgets 4, 16 and 64;
 - low and high key dispersion (0.05 and 1.0);
-- default and position-heavy merge-weight profiles.
+- default and position-heavy merge-weight profiles;
+- five independent deterministic workload replicates for each token/dimension/dispersion combination.
 
-Each row records the seed, input shape, configured and observed resident slots, represented observations, compression ratio, maximum absolute output error and mean squared output error. A budget larger than the input naturally produces no compression; retain those rows as controls rather than discarding them.
+The resulting artifact contains 480 data rows (plus the header). Each row records replicate, seed, input shape, configured and observed resident slots, represented observations, compression ratio, maximum absolute output error and mean squared output error. A budget larger than the input naturally produces no compression; retain those rows as controls rather than discarding them.
 
-The generator uses a deterministic local PRNG and eight repeating key clusters. Values and query vectors are generated from the same seed for all slot/weight configurations of a given input shape, so comparisons within a workload use identical inputs. The CSV is the experiment artifact; record the source commit alongside it when publishing results.
+Within each replicate, query/key/value inputs are identical across slot budgets and merge-weight profiles, enabling paired comparisons. Different replicate seeds vary the generated workload. The generator uses a deterministic local PRNG and eight repeating key clusters. The CSV preserves per-replicate observations; calculate distributions and worst cases from these rows rather than treating a single seed as representative. The CSV is the experiment artifact; record the source commit alongside it when publishing results.
 
-This sweep characterizes only the current vector-field heuristic under a controlled synthetic workload. It does not measure runtime memory, GPU use, throughput, long-context behavior, retrieval quality or language-model answer quality. Do not extrapolate these CSV results to model-level SGF performance.
+This sweep characterizes only the current vector-field heuristic under a controlled synthetic workload. It does not measure runtime memory, GPU use, throughput, long-context behavior, retrieval quality or language-model answer quality. Five synthetic replicates do not establish statistical confidence or represent natural language/model workloads. Do not extrapolate these CSV results to model-level SGF performance.
