@@ -28,7 +28,11 @@ pub struct LogicalBlockId {
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum ReplicaLocation {
     /// HBM allocation owned by a serving instance.
-    InstanceHbm { instance: u32, allocation: u64, generation: u64 },
+    InstanceHbm {
+        instance: u32,
+        allocation: u64,
+        generation: u64,
+    },
     /// Shared host-tier object.
     Host { object: u64, generation: u64 },
 }
@@ -62,7 +66,11 @@ pub struct ResidencyDirectory {
 impl ResidencyDirectory {
     /// Publishes a fully written and verified physical replica.
     pub fn register(&mut self, id: LogicalBlockId, location: ReplicaLocation) {
-        self.entries.entry(id).or_default().replicas.insert(location);
+        self.entries
+            .entry(id)
+            .or_default()
+            .replicas
+            .insert(location);
     }
 
     /// Returns the current directory entry.
@@ -73,9 +81,13 @@ impl ResidencyDirectory {
 
     /// Removes one exact generation; stale completions cannot remove a newer location.
     pub fn remove_generation(&mut self, id: &LogicalBlockId, location: &ReplicaLocation) -> bool {
-        let Some(entry) = self.entries.get_mut(id) else { return false; };
+        let Some(entry) = self.entries.get_mut(id) else {
+            return false;
+        };
         let removed = entry.replicas.remove(location);
-        if entry.is_empty() { self.entries.remove(id); }
+        if entry.is_empty() {
+            self.entries.remove(id);
+        }
         removed
     }
 
@@ -84,22 +96,35 @@ impl ResidencyDirectory {
     /// The caller must ensure that the candidate is inactive and unpinned.
     pub fn reclaim_duplicate_hbm(&mut self, id: &LogicalBlockId) -> Option<ReplicaLocation> {
         let entry = self.entries.get_mut(id)?;
-        let candidate = entry.replicas.iter().find(|location| {
-            matches!(location, ReplicaLocation::InstanceHbm { .. })
-        }).cloned()?;
-        if entry.replicas.len() < 2 { return None; }
+        let candidate = entry
+            .replicas
+            .iter()
+            .find(|location| matches!(location, ReplicaLocation::InstanceHbm { .. }))
+            .cloned()?;
+        if entry.replicas.len() < 2 {
+            return None;
+        }
         entry.replicas.remove(&candidate);
         Some(candidate)
     }
 
     /// Number of logical blocks currently reachable from at least one registered location.
     #[must_use]
-    pub fn logical_blocks(&self) -> usize { self.entries.len() }
+    pub fn logical_blocks(&self) -> usize {
+        self.entries.len()
+    }
 }
 
 /// Transfer phase for a source-preserving promotion or demotion.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TransferPhase { InFlight, Committed, Aborted }
+pub enum TransferPhase {
+    /// Transfer has reserved its destination and is in progress.
+    InFlight,
+    /// Destination has been verified and committed.
+    Committed,
+    /// Transfer failed; source remains authoritative.
+    Aborted,
+}
 
 /// Two-phase transfer record. Source remains authoritative until destination commit.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -114,7 +139,12 @@ impl TransferTxn {
     /// Starts a transfer while the caller pins the source and reserves destination capacity.
     #[must_use]
     pub fn begin(source: ReplicaLocation, destination: ReplicaLocation, generation: u64) -> Self {
-        Self { source, destination, generation, phase: TransferPhase::InFlight }
+        Self {
+            source,
+            destination,
+            generation,
+            phase: TransferPhase::InFlight,
+        }
     }
 
     /// Commits only after destination bytes and compatibility metadata are verified.
@@ -128,32 +158,48 @@ impl TransferTxn {
 
     /// Aborts a failed transfer without invalidating the source.
     pub fn abort(&mut self) -> bool {
-        if self.phase != TransferPhase::InFlight { return false; }
+        if self.phase != TransferPhase::InFlight {
+            return false;
+        }
         self.phase = TransferPhase::Aborted;
         true
     }
 
     /// Returns the source location.
     #[must_use]
-    pub fn source(&self) -> &ReplicaLocation { &self.source }
+    pub fn source(&self) -> &ReplicaLocation {
+        &self.source
+    }
 
     /// Returns the destination location.
     #[must_use]
-    pub fn destination(&self) -> &ReplicaLocation { &self.destination }
+    pub fn destination(&self) -> &ReplicaLocation {
+        &self.destination
+    }
 
     /// Returns the fencing generation.
     #[must_use]
-    pub const fn generation(&self) -> u64 { self.generation }
+    pub const fn generation(&self) -> u64 {
+        self.generation
+    }
 
     /// Returns the transfer phase.
     #[must_use]
-    pub const fn phase(&self) -> TransferPhase { self.phase }
+    pub const fn phase(&self) -> TransferPhase {
+        self.phase
+    }
 }
 
 /// Computes the number of contiguous leading request blocks present in a lookup result.
 #[must_use]
-pub fn reachable_frontier(request: &[LogicalBlockId], reachable: &BTreeSet<LogicalBlockId>) -> usize {
-    request.iter().take_while(|block| reachable.contains(block)).count()
+pub fn reachable_frontier(
+    request: &[LogicalBlockId],
+    reachable: &BTreeSet<LogicalBlockId>,
+) -> usize {
+    request
+        .iter()
+        .take_while(|block| reachable.contains(block))
+        .count()
 }
 
 #[cfg(test)]
@@ -161,15 +207,26 @@ mod tests {
     use super::*;
 
     fn id(n: u8) -> LogicalBlockId {
-        LogicalBlockId { namespace: NamespaceDigest(Digest([1; 32])), prefix_digest: Digest([n; 32]) }
+        LogicalBlockId {
+            namespace: NamespaceDigest(Digest([1; 32])),
+            prefix_digest: Digest([n; 32]),
+        }
     }
 
     #[test]
     fn directory_keeps_logical_identity_across_physical_replicas() {
         let mut directory = ResidencyDirectory::default();
         let key = id(1);
-        let first = ReplicaLocation::InstanceHbm { instance: 0, allocation: 7, generation: 1 };
-        let second = ReplicaLocation::InstanceHbm { instance: 1, allocation: 9, generation: 1 };
+        let first = ReplicaLocation::InstanceHbm {
+            instance: 0,
+            allocation: 7,
+            generation: 1,
+        };
+        let second = ReplicaLocation::InstanceHbm {
+            instance: 1,
+            allocation: 9,
+            generation: 1,
+        };
         directory.register(key, first.clone());
         directory.register(key, second.clone());
         assert_eq!(directory.logical_blocks(), 1);
@@ -181,8 +238,17 @@ mod tests {
     #[test]
     fn stale_generation_cannot_commit_or_remove_new_replica() {
         let mut transfer = TransferTxn::begin(
-            ReplicaLocation::Host { object: 3, generation: 4 },
-            ReplicaLocation::InstanceHbm { instance: 0, allocation: 2, generation: 5 }, 5);
+            ReplicaLocation::Host {
+                object: 3,
+                generation: 4,
+            },
+            ReplicaLocation::InstanceHbm {
+                instance: 0,
+                allocation: 2,
+                generation: 5,
+            },
+            5,
+        );
         assert!(!transfer.commit(4));
         assert_eq!(transfer.phase(), TransferPhase::InFlight);
         assert!(transfer.commit(5));
@@ -191,9 +257,19 @@ mod tests {
 
     #[test]
     fn failed_transfer_leaves_source_authoritative() {
-        let source = ReplicaLocation::Host { object: 8, generation: 2 };
-        let mut transfer = TransferTxn::begin(source.clone(),
-            ReplicaLocation::InstanceHbm { instance: 1, allocation: 4, generation: 3 }, 3);
+        let source = ReplicaLocation::Host {
+            object: 8,
+            generation: 2,
+        };
+        let mut transfer = TransferTxn::begin(
+            source.clone(),
+            ReplicaLocation::InstanceHbm {
+                instance: 1,
+                allocation: 4,
+                generation: 3,
+            },
+            3,
+        );
         assert!(transfer.abort());
         assert_eq!(transfer.source(), &source);
         assert_eq!(transfer.phase(), TransferPhase::Aborted);
