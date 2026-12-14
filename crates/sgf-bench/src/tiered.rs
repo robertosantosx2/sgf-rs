@@ -5,6 +5,37 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sgf_recall::app::{AdaptivePrefixPortfolio, CachedBlock, EvictionCandidate};
 
+/// Failure returned when a strict APP request is not monotonic within its session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TieredAccessError {
+    /// The observed request index is not greater than the previous accepted index.
+    NonMonotonicRequest {
+        /// Stable APP session identifier.
+        session: u64,
+        /// Most recently accepted request index.
+        previous: u64,
+        /// Rejected request index.
+        observed: u64,
+    },
+}
+
+impl std::fmt::Display for TieredAccessError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NonMonotonicRequest {
+                session,
+                previous,
+                observed,
+            } => write!(
+                formatter,
+                "APP request {observed} for session {session} is not after {previous}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for TieredAccessError {}
+
 /// Relative storage tier used by the abstract simulator.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CacheTier {
@@ -84,6 +115,7 @@ pub struct TieredCache {
     metrics: TieredMetrics,
     app: AdaptivePrefixPortfolio,
     block_sessions: BTreeMap<u64, BTreeSet<u64>>,
+    last_ordered_request: BTreeMap<u64, u64>,
 }
 
 impl TieredCache {
@@ -98,6 +130,7 @@ impl TieredCache {
             metrics: TieredMetrics::default(),
             app: AdaptivePrefixPortfolio::default(),
             block_sessions: BTreeMap::new(),
+            last_ordered_request: BTreeMap::new(),
         }
     }
 
@@ -161,6 +194,36 @@ impl TieredCache {
         prompt: &[u64],
     ) -> usize {
         self.access_internal(instance, session, request_index, monotonic_ms, prompt, true)
+    }
+
+    /// Replays an APP request only when its per-session request index is strictly increasing.
+    ///
+    /// Validation occurs before policy, metrics, or residency state is mutated.
+    ///
+    /// # Errors
+    ///
+    /// Returns TieredAccessError::NonMonotonicRequest for a duplicate or older request.
+    pub fn access_agentic_ordered(
+        &mut self,
+        instance: u32,
+        session: u64,
+        request_index: u64,
+        monotonic_ms: u64,
+        prompt: &[u64],
+    ) -> Result<usize, TieredAccessError> {
+        if let Some(previous) = self.last_ordered_request.get(&session).copied()
+            && request_index <= previous
+        {
+            return Err(TieredAccessError::NonMonotonicRequest {
+                session,
+                previous,
+                observed: request_index,
+            });
+        }
+        let frontier =
+            self.access_internal(instance, session, request_index, monotonic_ms, prompt, true);
+        self.last_ordered_request.insert(session, request_index);
+        Ok(frontier)
     }
 
     fn access_internal(
@@ -635,5 +698,34 @@ mod tests {
         assert_eq!(cache.locate(1, 70), CacheTier::LocalHbm);
         assert_ne!(cache.locate(0, 70), CacheTier::Miss);
         assert!(cache.metrics().peer_hits + cache.metrics().host_hits >= 1);
+    }
+    #[test]
+    fn ordered_agentic_access_rejects_duplicate_and_stale_requests_without_mutation() {
+        let mut cache = TieredCache::new(config());
+        assert_eq!(cache.access_agentic_ordered(0, 77, 4, 100, &[1, 2]), Ok(0));
+        let metrics = cache.metrics();
+        let occupancy = cache.occupancy();
+
+        assert_eq!(
+            cache.access_agentic_ordered(0, 77, 4, 200, &[9]),
+            Err(TieredAccessError::NonMonotonicRequest {
+                session: 77,
+                previous: 4,
+                observed: 4,
+            })
+        );
+        assert_eq!(
+            cache.access_agentic_ordered(0, 77, 3, 300, &[8]),
+            Err(TieredAccessError::NonMonotonicRequest {
+                session: 77,
+                previous: 4,
+                observed: 3,
+            })
+        );
+        assert_eq!(cache.metrics(), metrics);
+        assert_eq!(cache.occupancy(), occupancy);
+        assert_eq!(cache.locate(0, 1), CacheTier::LocalHbm);
+        assert_eq!(cache.locate(0, 9), CacheTier::Miss);
+        assert_eq!(cache.access_agentic_ordered(0, 77, 5, 400, &[1, 3]), Ok(1));
     }
 }
