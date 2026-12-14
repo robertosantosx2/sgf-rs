@@ -568,15 +568,16 @@ mod tests {
     #[test]
     fn rejects_mass_overflow_without_mutating_field() {
         let mut field = SemanticField::new(1, 1, 1, MergeWeights::default()).unwrap();
-        field
-            .ingest(observation(1, 0, 1.0, 1.0))
-            .unwrap();
+        field.ingest(observation(1, 0, 1.0, 1.0)).unwrap();
         field.wells[0].mass = u64::MAX;
         let before = field.wells[0].clone();
 
         let result = field.ingest(observation(2, 1, 2.0, 2.0));
 
-        assert!(matches!(result, Err(SgfError::InvalidInput("well mass overflow"))));
+        assert!(matches!(
+            result,
+            Err(SgfError::InvalidInput("well mass overflow"))
+        ));
         assert_eq!(field.len(), 1);
         assert_eq!(field.wells[0], before);
     }
