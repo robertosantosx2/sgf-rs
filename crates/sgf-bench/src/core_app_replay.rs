@@ -86,7 +86,6 @@ impl CoreAppReplay {
     }
 }
 
-
 /// Output from translating a CoRE event stream into APP request observations.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CoreAppEventMetrics {
@@ -135,7 +134,12 @@ impl CoreAppEventAdapter {
 
         for envelope in events {
             processor.apply(envelope)?;
-            if let RuntimeEvent::PromptObserved { session_id, request_sequence, blocks } = &envelope.event {
+            if let RuntimeEvent::PromptObserved {
+                session_id,
+                request_sequence,
+                blocks,
+            } = &envelope.event
+            {
                 let session = *session_ids.entry(session_id.clone()).or_insert_with(|| {
                     let assigned = next_session_id;
                     next_session_id = next_session_id.saturating_add(1);
@@ -322,5 +326,4 @@ mod tests {
         assert_eq!(result.tiered.requests, 2);
         assert_eq!(result.prefix_frontiers, vec![0, 1]);
     }
-
 }
