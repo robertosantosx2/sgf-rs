@@ -317,8 +317,14 @@ mod tests {
         let keys = vec![vec![1.0, 0.0], vec![0.0, 2.0], vec![-1.0, 1.0]];
         let values = vec![vec![2.0, 4.0], vec![-1.0, 3.0], vec![5.0, -2.0]];
         let permutation = [2, 0, 1];
-        let permuted_keys = permutation.iter().map(|index| keys[*index].clone()).collect::<Vec<_>>();
-        let permuted_values = permutation.iter().map(|index| values[*index].clone()).collect::<Vec<_>>();
+        let permuted_keys = permutation
+            .iter()
+            .map(|index| keys[*index].clone())
+            .collect::<Vec<_>>();
+        let permuted_values = permutation
+            .iter()
+            .map(|index| values[*index].clone())
+            .collect::<Vec<_>>();
 
         let original = full_attention(&query, &keys, &values).unwrap();
         let permuted = full_attention(&query, &permuted_keys, &permuted_values).unwrap();
@@ -346,7 +352,16 @@ mod tests {
     fn evaluator_rejects_zero_capacity_and_empty_workload() {
         use sgf_field::MergeWeights;
 
-        assert!(evaluate_field_attention(&[1.0], &[vec![1.0]], &[vec![2.0]], 0, MergeWeights::default()).is_err());
+        assert!(
+            evaluate_field_attention(
+                &[1.0],
+                &[vec![1.0]],
+                &[vec![2.0]],
+                0,
+                MergeWeights::default()
+            )
+            .is_err()
+        );
         assert!(evaluate_field_attention(&[1.0], &[], &[], 1, MergeWeights::default()).is_err());
     }
 }
