@@ -67,7 +67,9 @@ pub fn replay_trace(
         clock = clock.saturating_add(1);
         let capacity = match policy {
             ResidencyPolicy::PerInstanceLru => capacity_per_instance,
-            ResidencyPolicy::CoordinatedGlobal => capacity_per_instance.saturating_mul(instance_count as usize),
+            ResidencyPolicy::CoordinatedGlobal => {
+                capacity_per_instance.saturating_mul(instance_count as usize)
+            }
         };
 
         let cache = match policy {
@@ -84,15 +86,23 @@ pub fn replay_trace(
             }
         }
         metrics.prefix_hit_blocks = metrics.prefix_hit_blocks.saturating_add(frontier as u64);
-        metrics.recomputed_blocks = metrics.recomputed_blocks.saturating_add(
-            request.blocks.len().saturating_sub(frontier) as u64,
-        );
-        if frontier == request.blocks.len() { metrics.full_prefix_hits = metrics.full_prefix_hits.saturating_add(1); }
+        metrics.recomputed_blocks = metrics
+            .recomputed_blocks
+            .saturating_add(request.blocks.len().saturating_sub(frontier) as u64);
+        if frontier == request.blocks.len() {
+            metrics.full_prefix_hits = metrics.full_prefix_hits.saturating_add(1);
+        }
 
         for identity in request.blocks.iter().skip(frontier) {
-            if capacity == 0 { continue; }
+            if capacity == 0 {
+                continue;
+            }
             if !cache.contains_key(identity) && cache.len() >= capacity {
-                if let Some(victim) = cache.iter().min_by_key(|(key, value)| (value.last_use, **key)).map(|(key, _)| *key) {
+                if let Some(victim) = cache
+                    .iter()
+                    .min_by_key(|(key, value)| (value.last_use, **key))
+                    .map(|(key, _)| *key)
+                {
                     cache.remove(&victim);
                     metrics.evictions = metrics.evictions.saturating_add(1);
                 }
@@ -106,7 +116,10 @@ pub fn replay_trace(
 /// Computes a prefix-closed hit frontier from an arbitrary resident identity set.
 #[must_use]
 pub fn prefix_frontier(prompt: &[u64], resident: &BTreeSet<u64>) -> usize {
-    prompt.iter().take_while(|identity| resident.contains(identity)).count()
+    prompt
+        .iter()
+        .take_while(|identity| resident.contains(identity))
+        .count()
 }
 
 #[cfg(test)]
@@ -114,7 +127,12 @@ mod tests {
     use super::*;
 
     fn request(sequence: u64, instance: u32, session: u64, blocks: &[u64]) -> TraceRequest {
-        TraceRequest { sequence, instance, session, blocks: blocks.to_vec() }
+        TraceRequest {
+            sequence,
+            instance,
+            session,
+            blocks: blocks.to_vec(),
+        }
     }
 
     #[test]
@@ -147,10 +165,7 @@ mod tests {
 
     #[test]
     fn request_order_is_explicitly_sequence_sorted() {
-        let trace = [
-            request(2, 0, 1, &[1]),
-            request(1, 0, 1, &[1]),
-        ];
+        let trace = [request(2, 0, 1, &[1]), request(1, 0, 1, &[1])];
         let result = replay_trace(&trace, 1, 1, ResidencyPolicy::PerInstanceLru);
         assert_eq!(result.requests, 2);
         assert_eq!(result.prefix_hit_blocks, 1);
