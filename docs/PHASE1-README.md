@@ -1,4 +1,6 @@
-# SGF-RS
+# SGF-RS — initial exact-source scaffold snapshot
+
+> Historical snapshot from the initial scaffold. The current workspace has since added the fixed-capacity vector semantic field and synthetic attention tests; see the repository-root README and `SEMANTIC-FIELD.md` for current scope.
 
 Independent, clean-room Rust research implementation inspired by the problem statements in Semantic Gravity Fields. No external SGF implementation code is copied or vendored.
 
@@ -43,8 +45,8 @@ The store preserves labels; it does not validate the truth of an `ExactKv` claim
 
 ## Non-goals of this phase
 
-No centroid aggregation, RoPE mapping, model adapter, CUDA, GPU kernels, TensorFold integration or claim of bounded total process memory. The recent-window byte metric counts payload bytes only, not allocator overhead.
+No model K/V extraction, RoPE mapping, model adapter, CUDA, GPU kernels, TensorFold integration or claim of bounded total process memory. The recent-window byte metric counts payload bytes only, not allocator overhead.
 
 ## License and provenance
 
-This is original LEONES research code, written independently. Repository-level licensing and patent/IP review remain prerequisites before external distribution or commercialization. No patent clearance is implied.
+This is independent research code now maintained in the standalone repository under GNU AGPL v3.0. Patent/IP review remains necessary before external distribution or commercialization; no patent clearance is implied.
