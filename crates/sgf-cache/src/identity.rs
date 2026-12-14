@@ -104,9 +104,7 @@ impl fmt::Display for ManifestError {
                 formatter.write_str("block size and parallelism dimensions must be non-zero")
             }
             Self::ZeroStride => formatter.write_str("KV tensor strides must be non-zero"),
-            Self::ZeroArenaGeneration => {
-                formatter.write_str("arena generation must be non-zero")
-            }
+            Self::ZeroArenaGeneration => formatter.write_str("arena generation must be non-zero"),
             Self::RankOutOfRange => {
                 formatter.write_str("parallelism rank is outside its world-size dimension")
             }
@@ -352,7 +350,6 @@ mod tests {
         value.parallelism.tensor_rank = value.parallelism.tensor;
         assert_eq!(value.canonical_bytes(), Err(ManifestError::RankOutOfRange));
     }
-
 
     #[test]
     fn zero_physical_strides_and_arena_generation_are_rejected() {
