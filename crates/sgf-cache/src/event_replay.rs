@@ -153,10 +153,10 @@ impl RuntimeEventProcessor {
             .validate(self.generation, self.last_sequence)
             .map_err(EventReplayError::InvalidEnvelope)?;
 
-        if let Some(location) = event_replica_location(&envelope.event) {
-            if location_generation(location) != envelope.arena_generation {
-                return Err(EventReplayError::StaleReplicaGeneration);
-            }
+        if let Some(location) = event_replica_location(&envelope.event)
+            && location_generation(location) != envelope.arena_generation
+        {
+            return Err(EventReplayError::StaleReplicaGeneration);
         }
 
         match &envelope.event {
