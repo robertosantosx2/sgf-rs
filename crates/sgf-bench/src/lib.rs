@@ -138,7 +138,6 @@ pub fn attention_error(reference: &[f32], candidate: &[f32]) -> Result<Attention
     })
 }
 
-
 /// Result of comparing one fixed-capacity field against exact full attention.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FieldEvaluation {
@@ -212,21 +211,14 @@ pub fn evaluate_field_attention(
 mod tests {
     use super::*;
 
-
     #[test]
     fn evaluator_reports_exact_control_and_compressed_error() {
         use sgf_field::MergeWeights;
 
         let keys = vec![vec![2.0], vec![2.0], vec![2.0]];
         let values = vec![vec![1.0], vec![3.0], vec![5.0]];
-        let result = evaluate_field_attention(
-            &[0.5],
-            &keys,
-            &values,
-            1,
-            MergeWeights::default(),
-        )
-        .unwrap();
+        let result =
+            evaluate_field_attention(&[0.5], &keys, &values, 1, MergeWeights::default()).unwrap();
 
         assert_eq!(result.resident_slots, 1);
         assert_eq!(result.represented_tokens, 3);
@@ -240,14 +232,8 @@ mod tests {
 
         let keys = vec![vec![-4.0], vec![0.0], vec![4.0]];
         let values = vec![vec![-2.0], vec![0.0], vec![2.0]];
-        let result = evaluate_field_attention(
-            &[1.0],
-            &keys,
-            &values,
-            1,
-            MergeWeights::default(),
-        )
-        .unwrap();
+        let result =
+            evaluate_field_attention(&[1.0], &keys, &values, 1, MergeWeights::default()).unwrap();
 
         assert_eq!(result.resident_slots, 1);
         assert_eq!(result.represented_tokens, 3);
