@@ -16,6 +16,11 @@ pub struct OrbitalStore {
 
 impl OrbitalStore {
     /// Opens or creates a store. Existing content is validated before appending.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SgfError::Io`] for filesystem failures and [`SgfError::CorruptData`]
+    /// when the header, framing, checksum, or encoded records are invalid.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, SgfError> {
         let path = path.as_ref();
         let mut file = OpenOptions::new()
@@ -40,6 +45,11 @@ impl OrbitalStore {
     }
 
     /// Appends a record and syncs it to the underlying filesystem.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SgfError::InvalidInput`] if a field exceeds the storage limit, or
+    /// [`SgfError::Io`] if writing or syncing the record fails.
     pub fn append(&mut self, record: &MemoryRecord) -> Result<(), SgfError> {
         let session = record.session.as_str().as_bytes();
         if session.len() > 256 || record.payload.len() > MAX_FIELD {
@@ -68,6 +78,11 @@ impl OrbitalStore {
     }
 
     /// Reads all records in append order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SgfError::Io`] for filesystem read/seek failures and
+    /// [`SgfError::CorruptData`] for truncated, oversized, malformed, or checksum-invalid frames.
     pub fn read_all(&mut self) -> Result<Vec<MemoryRecord>, SgfError> {
         self.file.seek(SeekFrom::Start(8))?;
         let mut records = Vec::new();
