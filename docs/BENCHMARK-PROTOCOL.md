@@ -1,6 +1,6 @@
 # Benchmark protocol
 
-The `sgf-bench` crate provides a small exact full-attention reference for synthetic vectors and error metrics for comparing approximate outputs. It is a correctness harness, not a model inference benchmark.
+The `sgf-bench` crate provides a small exact full-attention reference for synthetic vectors, error metrics, and `evaluate_field_attention` for comparing one fixed-capacity field against the exact reference. The evaluator returns output, maximum absolute error, mean squared error, resident slots and represented token count. It generates synthetic provenance and does not model a real session. This is a correctness harness, not a model inference benchmark.
 
 Every report must record commit SHA, toolchain, OS, CPU, RAM, GPU, build profile, dataset checksum, input sizes and command line.
 
@@ -8,7 +8,8 @@ Every report must record commit SHA, toolchain, OS, CPU, RAM, GPU, build profile
 
 - Generate deterministic query/key/value vectors with fixed seeds.
 - Compute full uncompressed softmax attention with `full_attention`.
-- Compute the field approximation using the same inputs.
+- Compute the field approximation using `evaluate_field_attention` and the same inputs.
+- Repeat the evaluator over a matrix of slot budgets and merge weights; preserve each configuration and result as a separate row in the experiment artifact.
 - Report maximum absolute error and mean squared output error.
 - Sweep resident slot budgets, key/value dimensions, key dispersion and merge weights.
 - Include identical-key controls, where log-mass correction should recover exact multiplicity behavior.
