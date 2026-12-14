@@ -10,7 +10,7 @@
 - `sgf-bench::tiered`: local HBM, peer HBM and host residency with abstract costs; `access_agentic` uses APP for local and host victim selection while `access` preserves an LRU baseline.
 - `sgf-bench::traces`: deterministic synthetic agentic traces, single-pool LRU/coordinated replay, and paired three-tier LRU/APP replay.
 
-APP and the three-tier cache are now composed in one deterministic replay path. The CoRE `ResidencyDirectory` and transfer transaction primitives remain separate from this tiered simulator; no shared directory, pin-aware physical transfer or distributed control plane is integrated into the event replay.
+APP and the three-tier cache are now composed in one deterministic replay path. The CoRE `ResidencyDirectory` and transfer transaction primitives now have a separate event-level replay harness in `sgf_bench::core_replay`. That harness validates startup, session, pin, transfer and eviction ordering against the in-memory directory model. It is not yet composed with the three-tier cache: no shared directory, physical transfer, concurrency or distributed control plane is integrated into the tiered policy replay.
 
 ## Run the deterministic checks
 
