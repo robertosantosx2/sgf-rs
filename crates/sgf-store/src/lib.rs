@@ -92,11 +92,7 @@ impl OrbitalStore {
             if read == 0 {
                 break;
             }
-            read_exact_frame(
-                &mut self.file,
-                &mut length[1..],
-                "truncated frame length",
-            )?;
+            read_exact_frame(&mut self.file, &mut length[1..], "truncated frame length")?;
             let size = u32::from_le_bytes(length) as usize;
             if size > MAX_FIELD + 1024 {
                 return Err(SgfError::CorruptData("frame exceeds maximum size"));
@@ -141,7 +137,6 @@ impl OrbitalStore {
         Ok(())
     }
 }
-
 
 /// Reads a complete frame component, distinguishing a truncated file from an I/O failure.
 fn read_exact_frame(
@@ -281,7 +276,6 @@ mod tests {
         ));
         std::fs::remove_file(path).unwrap();
     }
-
 
     #[test]
     fn read_all_reports_truncated_body_as_corrupt_data() {
