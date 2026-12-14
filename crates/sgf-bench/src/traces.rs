@@ -307,6 +307,7 @@ mod tests {
                 - result.per_instance_lru.prefix_hit_blocks as i64
         );
     }
+
     #[test]
     fn zero_session_trace_replays_as_an_empty_paired_experiment() {
         let trace = generate_agentic_trace(
