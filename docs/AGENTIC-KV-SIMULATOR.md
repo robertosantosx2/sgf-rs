@@ -61,6 +61,42 @@ The costs are abstract integer units, not milliseconds, microseconds, TTFT estim
 
 `sgf_bench::traces::compare_lru_and_app_tiered` replays the same generated request sequence through two fresh `TieredCache` instances with identical capacities and cost units. The LRU side calls `access`; the APP side calls `access_agentic` with the trace's session, global request sequence and accumulated think-time clock. It returns per-policy tier counters and final local/host occupancy. This is a deterministic policy comparison, not a latency measurement. The synthetic output-token count is trace metadata and is not used to model decode time.
 
+## Compare APP and LRU on the same three-tier trace
+
+`compare_lru_and_app_tiered` runs the same synthetic events through independent LRU and APP caches:
+
+```rust
+use sgf_bench::tiered::TieredConfig;
+use sgf_bench::traces::{
+    compare_lru_and_app_tiered, generate_agentic_trace, SyntheticTraceConfig,
+};
+
+let trace = generate_agentic_trace(
+    42,
+    SyntheticTraceConfig {
+        sessions: 4,
+        requests_per_session: 12,
+        shared_prefix_blocks: 3,
+        max_private_suffix_blocks: 8,
+        instances: 2,
+        rewrite_every: 3,
+    },
+);
+let result = compare_lru_and_app_tiered(
+    &trace,
+    TieredConfig {
+        local_capacity_blocks: 8,
+        host_capacity_blocks: 32,
+        peer_cost: 3,
+        host_cost: 8,
+        recompute_cost: 20,
+    },
+);
+assert_eq!(result.lru.requests, result.app.requests);
+```
+
+The function returns per-tier counters and final local/host occupancy for both policies. It accumulates the trace's think-time values into the monotonic clock used by APP. Output-token lengths are retained as workload metadata only; they do not simulate decode latency.
+
 ## APP victim arbitration
 
 `AdaptivePrefixPortfolio::observe_request` updates session prompt and return statistics. Callers must invoke `mark_shared` when an identity becomes shared, provide the current private-tail candidates and shared-group LRU candidate to `select_victim`, and enforce active pins before physical eviction. The policy returns a ranking decision only. It does not manage a cache, run full capacity-normalized shadow allocations or perform admission reservation.
