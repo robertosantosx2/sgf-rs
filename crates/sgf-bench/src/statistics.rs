@@ -93,15 +93,29 @@ pub fn summarize(samples: &[f64]) -> Result<SampleSummary, StatisticsError> {
         return Err(StatisticsError::NonFiniteResult);
     }
 
-    let squared_deviation = samples
-        .iter()
-        .map(|value| {
-            let delta = value - mean;
-            delta * delta
-        })
-        .sum::<f64>();
+    // Scaled sum-of-squares avoids overflowing delta * delta when the
+    // standard deviation itself is still representable as f64.
+    let mut scale = 0.0_f64;
+    let mut sum_squares = 1.0_f64;
+    for value in samples {
+        let deviation = (value - mean).abs();
+        if !deviation.is_finite() {
+            return Err(StatisticsError::NonFiniteResult);
+        }
+        if deviation == 0.0 {
+            continue;
+        }
+        if scale < deviation {
+            let ratio = scale / deviation;
+            sum_squares = 1.0 + sum_squares * ratio * ratio;
+            scale = deviation;
+        } else {
+            let ratio = deviation / scale;
+            sum_squares += ratio * ratio;
+        }
+    }
     let sample_std_dev = if count > 1 {
-        (squared_deviation / (count - 1) as f64).sqrt()
+        scale * (sum_squares / (count - 1) as f64).sqrt()
     } else {
         0.0
     };
@@ -218,6 +232,17 @@ mod tests {
         let summary = summarize(&[f64::MAX, f64::MAX]).unwrap();
         assert_eq!(summary.mean, f64::MAX);
         assert_eq!(summary.sample_std_dev, 0.0);
+    }
+
+
+    #[test]
+    fn large_finite_dispersion_does_not_overflow_intermediate_squares() {
+        let summary = summarize(&[0.0, 1.0e200]).unwrap();
+        assert!(summary.sample_std_dev.is_finite());
+        assert!((summary.sample_std_dev / 7.071_067_811_865_475e199 - 1.0).abs() < 1e-14);
+
+        let symmetric = summarize(&[-f64::MAX, 0.0, f64::MAX]).unwrap();
+        assert_eq!(symmetric.sample_std_dev, f64::MAX);
     }
 
     #[test]
