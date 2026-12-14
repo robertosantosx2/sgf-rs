@@ -553,7 +553,9 @@ mod tests {
 
         assert!(!directory.evict_unpinned_replica(&key, &stale));
         assert_eq!(
-            directory.get(&key).map(|entry| entry.replicas().cloned().collect::<Vec<_>>()),
+            directory
+                .get(&key)
+                .map(|entry| entry.replicas().cloned().collect::<Vec<_>>()),
             Some(vec![current])
         );
     }
