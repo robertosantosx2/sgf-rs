@@ -12,7 +12,7 @@ An upstream runtime/application supplies normalized signals:
 - named-entity/date/identifier flag;
 - sensitivity flag.
 
-The default policy rejects sensitive candidates before scoring. Other candidates receive a weighted score with explicit-fact and named-entity bonuses. A decision returns either Store(score, reasons), SkipSensitive, or SkipBelowThreshold. All weights and thresholds are explicit configuration.
+The default policy rejects sensitive candidates before scoring. Other candidates receive a weighted score with explicit-fact and named-entity bonuses. A decision returns either Store(score, reasons), SkipSensitive, or SkipBelowThreshold. All weights and thresholds are explicit configuration. Score arithmetic is accumulated in `f64` and saturated at `f32::MAX` before returning, so finite accepted policy values cannot produce an infinite public score.
 
 The gate does not infer privacy or importance itself. The caller must provide trustworthy signals; a production system needs a separate privacy classifier, user controls, retention and deletion semantics.
 
