@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod core_replay;
+pub mod core_app_replay;
 pub mod simulator;
 pub mod statistics;
 pub mod tiered;
