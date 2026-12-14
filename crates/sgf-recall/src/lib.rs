@@ -2,25 +2,29 @@
 #![forbid(unsafe_code)]
 
 use sgf_core::{MemoryRecord, SgfError};
+use std::collections::BTreeSet;
 
 /// A scored record and its auditable lexical overlap.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RecallHit {
     /// Identifier of the source record that was scored.
     pub record_id: u64,
-    /// Number of query terms found as case-insensitive substrings in the payload.
+    /// Number of distinct query terms found as case-insensitive substrings in the payload.
     pub score: usize,
 }
 
-/// Counts exact, case-insensitive query-term substring matches in a source payload.
+/// Counts distinct, case-insensitive query-term substring matches in a source payload.
 /// This is a lexical baseline only; it does not claim semantic understanding.
 #[must_use]
 pub fn lexical_score(query: &str, record: &MemoryRecord) -> RecallHit {
     let text = String::from_utf8_lossy(&record.payload).to_lowercase();
-    let score = query
+    let terms = query
         .split_whitespace()
-        .filter(|term| !term.is_empty())
-        .filter(|term| text.contains(&term.to_lowercase()))
+        .map(str::to_lowercase)
+        .collect::<BTreeSet<_>>();
+    let score = terms
+        .iter()
+        .filter(|term| text.contains(term.as_str()))
         .count();
     RecallHit {
         record_id: record.id,
@@ -199,6 +203,12 @@ mod tests {
     fn score_is_deterministic_and_case_insensitive() {
         let item = record(9, "Rust memory field");
         assert_eq!(lexical_score("RUST field", &item).score, 2);
+    }
+
+    #[test]
+    fn repeated_query_terms_are_counted_once() {
+        let item = record(10, "rust memory field");
+        assert_eq!(lexical_score("rust rust RUST memory", &item).score, 2);
     }
 
     #[test]
