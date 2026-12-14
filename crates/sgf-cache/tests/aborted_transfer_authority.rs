@@ -46,27 +46,39 @@ fn block() -> LogicalBlockId {
 }
 
 fn host() -> ReplicaLocation {
-    ReplicaLocation::Host { object: 7, generation: GENERATION }
+    ReplicaLocation::Host {
+        object: 7,
+        generation: GENERATION,
+    }
 }
 
 fn hbm() -> ReplicaLocation {
-    ReplicaLocation::InstanceHbm { instance: 0, allocation: 8, generation: GENERATION }
+    ReplicaLocation::InstanceHbm {
+        instance: 0,
+        allocation: 8,
+        generation: GENERATION,
+    }
 }
 
 fn processor() -> RuntimeEventProcessor {
     let mut processor = RuntimeEventProcessor::new();
-    processor.apply(&EventEnvelope::new(
-        1,
-        GENERATION,
-        RuntimeEvent::RuntimeStarted { manifest: manifest() },
-    )).unwrap();
+    processor
+        .apply(&EventEnvelope::new(
+            1,
+            GENERATION,
+            RuntimeEvent::RuntimeStarted {
+                manifest: manifest(),
+            },
+        ))
+        .unwrap();
     processor
 }
 
 fn apply(processor: &mut RuntimeEventProcessor, sequence: u64, event: RuntimeEvent) {
-    processor.apply(&EventEnvelope::new(sequence, GENERATION, event)).unwrap();
+    processor
+        .apply(&EventEnvelope::new(sequence, GENERATION, event))
+        .unwrap();
 }
-
 #[test]
 fn aborted_transfer_never_publishes_destination_or_releases_source_authority() {
     let id = block();
@@ -74,21 +86,39 @@ fn aborted_transfer_never_publishes_destination_or_releases_source_authority() {
     let destination = hbm();
     let mut processor = processor();
 
-    apply(&mut processor, 2, RuntimeEvent::ReplicaPublished {
-        block: id, location: source.clone(),
-    });
-    apply(&mut processor, 3, RuntimeEvent::PinAcquired {
-        block: id, location: source.clone(),
-    });
-    apply(&mut processor, 4, RuntimeEvent::TransferStarted {
-        transfer_id: 1,
-        block: id,
-        source: source.clone(),
-        destination: destination.clone(),
-        generation: GENERATION,
-    });
+    apply(
+        &mut processor,
+        2,
+        RuntimeEvent::ReplicaPublished {
+            block: id,
+            location: source.clone(),
+        },
+    );
+    apply(
+        &mut processor,
+        3,
+        RuntimeEvent::PinAcquired {
+            block: id,
+            location: source.clone(),
+        },
+    );
+    apply(
+        &mut processor,
+        4,
+        RuntimeEvent::TransferStarted {
+            transfer_id: 1,
+            block: id,
+            source: source.clone(),
+            destination: destination.clone(),
+            generation: GENERATION,
+        },
+    );
 
-    apply(&mut processor, 5, RuntimeEvent::TransferAborted { transfer_id: 1 });
+    apply(
+        &mut processor,
+        5,
+        RuntimeEvent::TransferAborted { transfer_id: 1 },
+    );
 
     let metrics = processor.metrics();
     assert!(processor.contains_replica(&id, &source));
