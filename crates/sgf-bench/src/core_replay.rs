@@ -90,12 +90,11 @@ pub fn synthetic_transfer_trace() -> CoreReplayTrace {
     };
 
     let events = vec![
-        EventEnvelope {
-            protocol_version: EVENT_PROTOCOL_VERSION,
-            sequence: 1,
-            arena_generation: generation,
-            event: RuntimeEvent::RuntimeStarted { manifest },
-        },
+        EventEnvelope::new(
+            1,
+            generation,
+            RuntimeEvent::RuntimeStarted { manifest },
+        ),
         envelope(
             2,
             generation,
