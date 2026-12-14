@@ -586,7 +586,6 @@ mod tests {
         let reachable = [id(1), id(3)].into_iter().collect();
         assert_eq!(reachable_frontier(&request, &reachable), 1);
     }
-}
     #[test]
     fn aborted_transfer_never_publishes_destination_and_keeps_source_authoritative() {
         let key = id(21);
@@ -608,7 +607,10 @@ mod tests {
 
         assert_eq!(transfer.phase(), TransferPhase::Aborted);
         let entry = directory.get(&key).expect("source remains registered");
-        assert_eq!(entry.replicas().cloned().collect::<Vec<_>>(), vec![source.clone()]);
+        assert_eq!(
+            entry.replicas().cloned().collect::<Vec<_>>(),
+            vec![source.clone()]
+        );
         assert!(!entry.replicas().any(|replica| replica == &destination));
         assert!(!directory.evict_unpinned_replica(&key, &source));
         assert!(directory.unpin(&key, &source));
@@ -641,3 +643,4 @@ mod tests {
         assert!(!directory.evict_unpinned_replica(&key, &source));
     }
 
+}
