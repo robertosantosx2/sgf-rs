@@ -94,9 +94,7 @@ pub fn synthetic_transfer_trace() -> CoreReplayTrace {
             protocol_version: EVENT_PROTOCOL_VERSION,
             sequence: 1,
             arena_generation: generation,
-            event: RuntimeEvent::RuntimeStarted {
-                manifest,
-            },
+            event: RuntimeEvent::RuntimeStarted { manifest },
         },
         envelope(
             2,
