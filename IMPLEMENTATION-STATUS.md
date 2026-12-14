@@ -45,9 +45,18 @@ Earlier robustness work is documented in [PR #3](https://github.com/robertosanto
 
 A separate local MSI CPU-only validation passed at commit `92995f67a83de52c38508143a008990910837761`. That is historical baseline evidence, not a fresh hardware validation of the later PRs. The parallel PRs were validated through GitHub Actions; no model or GPU workload was run.
 
-## Multi-instance agentic KV research in progress
+## Multi-instance agentic KV implementation
 
-The CoRE/APP research integration is documented in [research/CORE-APP-REVIEW.md](research/CORE-APP-REVIEW.md), [docs/MULTI-INSTANCE-KV-RESIDENCY.md](docs/MULTI-INSTANCE-KV-RESIDENCY.md), [docs/ADAPTIVE-PREFIX-PORTFOLIO.md](docs/ADAPTIVE-PREFIX-PORTFOLIO.md), and [docs/AGENTIC-KV-TRACE-BENCHMARK.md](docs/AGENTIC-KV-TRACE-BENCHMARK.md). These are specifications and evaluation plans only; no CoRE directory, APP eviction algorithm, trace simulator, multi-instance runtime connector or vLLM/Mooncake integration has been implemented. Paper results remain external and unreproduced.
+The CoRE/APP research and design remain documented in [research/CORE-APP-REVIEW.md](research/CORE-APP-REVIEW.md), [docs/MULTI-INSTANCE-KV-RESIDENCY.md](docs/MULTI-INSTANCE-KV-RESIDENCY.md), [docs/ADAPTIVE-PREFIX-PORTFOLIO.md](docs/ADAPTIVE-PREFIX-PORTFOLIO.md), and [docs/AGENTIC-KV-TRACE-BENCHMARK.md](docs/AGENTIC-KV-TRACE-BENCHMARK.md). Initial pure-Rust components now exist:
+- `sgf-cache`: in-process exact-KV directory, per-replica pins, duplicate-HBM reclamation, last-copy protection and source-pinned generation-fenced destination publication.
+- `sgf-recall::app`: rewrite-aware APP statistics and victim arbitration; the caller supplies private/shared candidates and performs physical eviction.
+- `sgf-bench::simulator`: unit-capacity per-instance LRU versus coordinated logical residency.
+- `sgf-bench::tiered`: local/peer/host block simulator with abstract transfer/recompute cost units.
+- `sgf-bench::traces`: deterministic synthetic interleaved agentic traces and paired replay for the single-pool baselines.
+
+See [Agentic KV simulator usage](docs/AGENTIC-KV-SIMULATOR.md) for APIs, reproducibility and exact limits. These components are separate models, not yet one integrated CoRE+APP event engine. They do not move tensors, implement a distributed directory or runtime connector, replay real public agent traces, or measure TTFT. Paper results remain external and unreproduced.
+
+Recent implementation work was reviewed and squash-merged in [PR #32](https://github.com/robertosantosx2/sgf-rs/pull/32), [PR #33](https://github.com/robertosantosx2/sgf-rs/pull/33), [PR #34](https://github.com/robertosantosx2/sgf-rs/pull/34), and [PR #36](https://github.com/robertosantosx2/sgf-rs/pull/36). PR #35 was closed as superseded by rebased PR #36.
 
 ## Not yet demonstrated
 
@@ -62,10 +71,20 @@ Model K/V adapter, RoPE integration, real-model attention equivalence, hardware 
 - Lexical recall remains substring-based, not semantic retrieval; distinct terms are counted once.
 - Write-gate signals are caller-supplied and do not provide privacy classification.
 - No K/V extraction, exact causal KV restoration, GPU kernel or model adapter exists.
-- CoRE directory consistency is only modeled in-process; no distributed leases, fencing service, sharded owner protocol, durable metadata or restart reconciliation exists.
+- CoRE directory consistency is modeled only in-process; no distributed leases, fencing service, sharded owner protocol, durable metadata or restart reconciliation exists. The transfer model is single-threaded and caller-managed.
 - `sgf-cache` accepts caller-provided digest values; it does not canonicalize compatibility manifests or compute cryptographic prefix hashes.
-- APP is an initial policy component: serving-layer block ownership, private/shared transitions, full shadow allocation, candidate arbitration with shared LRU, active-pin exclusion and actual eviction are not implemented.
-- The trace simulator uses abstract block identities and capacities; it omits host/peer transfer costs, network topology, directory overhead, concurrent/in-flight transfers, trace ingestion and measured latency.
+- APP is an initial policy component: callers must report shared-block transitions and provide current private/shared candidates. Full shadow cache allocations, admission reservation, serving-layer block ownership, active-pin exclusion and physical eviction are not implemented.
+- The single-pool simulator uses abstract block identities and capacities. The separate tiered simulator uses abstract caller-supplied cost units; neither models network topology, directory RPC, concurrency, in-flight transfer overlap, bytes-per-block, or measured latency.
+- The synthetic trace generator is not a real trace importer. Its paired replay currently compares only per-instance LRU and the coordinated single-pool policy; it does not yet replay APP or the tiered simulator as one combined experiment.
+
+## Recent parallel implementation PRs
+
+- [PR #32 — pin-aware CoRE replica reclamation and transfer commit](https://github.com/robertosantosx2/sgf-rs/pull/32).
+- [PR #33 — APP obsolete-first private/shared victim selection](https://github.com/robertosantosx2/sgf-rs/pull/33).
+- [PR #34 — local/peer/host tiered simulator](https://github.com/robertosantosx2/sgf-rs/pull/34).
+- [PR #36 — reproducible interleaved synthetic agentic traces](https://github.com/robertosantosx2/sgf-rs/pull/36).
+
+All four PR heads passed the full GitHub Actions validation pipeline. Their post-merge main runs are tracked separately; no MSI/model/GPU validation was performed for this batch.
 
 ## Gate to hardware/model work
 
