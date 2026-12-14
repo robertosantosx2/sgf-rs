@@ -864,4 +864,32 @@ mod tests {
             }));
         }
     }
+
+    #[test]
+    fn repeated_extreme_merges_keep_centroids_and_variances_finite() {
+        let values = [-f32::MAX, -f32::MAX / 2.0, 0.0, f32::MAX / 2.0, f32::MAX];
+        let mut field = SemanticField::new(1, 1, 1, MergeWeights::default()).unwrap();
+
+        for (index, value) in values.into_iter().enumerate() {
+            field
+                .ingest(observation(index as u64 + 1, index as u64, value, value))
+                .unwrap();
+
+            let well = &field.wells()[0];
+            assert_eq!(well.mass(), index as u64 + 1);
+            assert!(well.key_centroid()[0].is_finite());
+            assert!(well.value_centroid()[0].is_finite());
+            assert!(well.key_variance().is_finite());
+            assert!(well.value_variance().is_finite());
+            assert!(well.key_variance() >= 0.0);
+            assert!(well.value_variance() >= 0.0);
+        }
+
+        let expected_mean =
+            values.iter().map(|value| f64::from(*value)).sum::<f64>() / values.len() as f64;
+        let actual_mean = f64::from(field.wells()[0].key_centroid()[0]);
+        assert!((actual_mean - expected_mean).abs() <= f64::from(f32::MAX) * 1e-6);
+        assert_eq!(field.wells()[0].provenance().len(), values.len());
+        assert!(field.attend(&[f32::MAX]).unwrap()[0].is_finite());
+    }
 }
