@@ -767,9 +767,15 @@ mod tests {
             assert_eq!(field.wells()[0].mass(), position + 1);
         }
 
-        let key_mean = observations.iter().map(|(_, key, _)| f64::from(*key)).sum::<f64>()
+        let key_mean = observations
+            .iter()
+            .map(|(_, key, _)| f64::from(*key))
+            .sum::<f64>()
             / observations.len() as f64;
-        let value_mean = observations.iter().map(|(_, _, value)| f64::from(*value)).sum::<f64>()
+        let value_mean = observations
+            .iter()
+            .map(|(_, _, value)| f64::from(*value))
+            .sum::<f64>()
             / observations.len() as f64;
         let key_variance = observations
             .iter()
@@ -808,7 +814,13 @@ mod tests {
         assert_eq!(event.merged_mass, 2);
         assert_eq!(event.cost, 0.0);
         assert!(field.wells().iter().any(|well| {
-            well.mass() == 2 && well.provenance().iter().map(|source| source.record_id).collect::<Vec<_>>() == vec![1, 2]
+            well.mass() == 2
+                && well
+                    .provenance()
+                    .iter()
+                    .map(|source| source.record_id)
+                    .collect::<Vec<_>>()
+                    == vec![1, 2]
         }));
     }
 }
