@@ -240,4 +240,48 @@ mod tests {
         assert_eq!(metrics.active_transfers, 0);
         assert_eq!(metrics.active_pins, 0);
     }
+    #[test]
+    fn replay_rejects_transfer_to_an_already_published_destination() {
+        let trace = synthetic_transfer_trace();
+        let mut processor = RuntimeEventProcessor::new();
+        for event in trace.events.iter().take(5) {
+            processor.apply(event).unwrap();
+        }
+
+        let RuntimeEvent::TransferStarted {
+            block,
+            source,
+            destination,
+            generation,
+            ..
+        } = trace.events[5].event.clone()
+        else {
+            unreachable!()
+        };
+        processor
+            .apply(&EventEnvelope::new(
+                6,
+                generation,
+                RuntimeEvent::ReplicaPublished {
+                    block,
+                    location: destination.clone(),
+                },
+            ))
+            .unwrap();
+        assert_eq!(
+            processor.apply(&EventEnvelope::new(
+                7,
+                generation,
+                RuntimeEvent::TransferStarted {
+                    transfer_id: 2,
+                    block,
+                    source,
+                    destination,
+                    generation,
+                },
+            )),
+            Err(sgf_cache::EventReplayError::TransferRejected)
+        );
+        assert_eq!(processor.metrics().transfers_started, 0);
+    }
 }

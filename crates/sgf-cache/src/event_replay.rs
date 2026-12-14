@@ -229,7 +229,13 @@ impl RuntimeEventProcessor {
                     .directory
                     .get(block)
                     .is_some_and(|entry| entry.replicas().any(|replica| replica == source));
-                if !source_is_registered
+                let destination_is_registered = self
+                    .directory
+                    .get(block)
+                    .is_some_and(|entry| entry.replicas().any(|replica| replica == destination));
+                if source == destination
+                    || destination_is_registered
+                    || !source_is_registered
                     || !self.pins.contains_key(&(*block, source.clone()))
                     || location_generation(source) != *generation
                     || location_generation(destination) != *generation
