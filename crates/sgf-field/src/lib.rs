@@ -18,6 +18,10 @@ pub struct RecentWindow {
 
 impl RecentWindow {
     /// Creates an empty window. Both limits must be positive.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SgfError::InvalidInput`] if either limit is zero.
     pub fn new(max_records: usize, max_bytes: usize) -> Result<Self, SgfError> {
         if max_records == 0 || max_bytes == 0 {
             return Err(SgfError::InvalidInput("window limits must be positive"));
@@ -32,6 +36,10 @@ impl RecentWindow {
 
     /// Adds a record and evicts oldest records until both limits hold.
     /// Oversized records are rejected without mutating the window.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SgfError::InvalidInput`] if the record payload exceeds the byte budget.
     pub fn push(&mut self, record: MemoryRecord) -> Result<Vec<MemoryRecord>, SgfError> {
         if record.payload.len() > self.max_bytes {
             return Err(SgfError::InvalidInput(
@@ -77,26 +85,37 @@ impl RecentWindow {
 /// Source reference retained by an aggregated well.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Provenance {
+    /// Identifier of the original source record.
     pub record_id: u64,
+    /// Session that owns the source record.
     pub session: SessionId,
+    /// Half-open token range covered by the source record.
     pub range: TokenRange,
 }
 
 /// One pre-position-encoding key/value observation supplied by a runtime adapter.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TokenObservation {
+    /// Key vector before positional encoding, when the model architecture uses it.
     pub key: Vec<f32>,
+    /// Value vector associated with `key`.
     pub value: Vec<f32>,
+    /// Absolute token position in the source session.
     pub position: TokenPosition,
+    /// Exact source reference retained for audit and later recall.
     pub provenance: Provenance,
 }
 
 /// Non-negative weights for the deterministic merge-cost function.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MergeWeights {
+    /// Contribution of mean-squared key-centroid distance to merge cost.
     pub key_distance: f64,
+    /// Contribution of mean-squared value-centroid distance to merge cost.
     pub value_distance: f64,
+    /// Contribution of the two wells' accumulated key and value dispersion.
     pub accumulated_dispersion: f64,
+    /// Contribution of normalized distance between representative positions.
     pub relative_position_gap: f64,
 }
 
@@ -167,6 +186,11 @@ impl Well {
     }
 
     /// Query dot centroid plus log mass, the standard multiplicity correction.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SgfError::InvalidInput`] if the query dimension differs from the key
+    /// dimension or any query component is not finite.
     pub fn logit(&self, query: &[f32]) -> Result<f64, SgfError> {
         if query.len() != self.key_centroid.len() {
             return Err(SgfError::InvalidInput(
@@ -188,9 +212,13 @@ impl Well {
 /// Result of a deterministic pairwise merge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MergeEvent {
+    /// Observation count represented by the left well before merging.
     pub left_mass: u64,
+    /// Observation count represented by the right well before merging.
     pub right_mass: u64,
+    /// Total observation count represented by the merged well.
     pub merged_mass: u64,
+    /// Heuristic merge cost evaluated before the merge.
     pub cost: f64,
 }
 
@@ -206,6 +234,11 @@ pub struct SemanticField {
 
 impl SemanticField {
     /// Creates an empty field with fixed slot capacity and vector dimensions.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SgfError::InvalidInput`] if capacity or either vector dimension is zero,
+    /// or if any merge weight is negative or non-finite.
     pub fn new(
         max_slots: usize,
         key_dimension: usize,
@@ -265,6 +298,11 @@ impl SemanticField {
     }
 
     /// Inserts one observation and merges the lowest-cost pair if capacity is exceeded.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SgfError::InvalidInput`] if vector dimensions do not match the field,
+    /// an input component is non-finite, or the merged observation mass overflows.
     pub fn ingest(
         &mut self,
         observation: TokenObservation,
@@ -307,6 +345,11 @@ impl SemanticField {
 
     /// Computes approximate attention over resident wells using stable softmax.
     /// This is a mathematical reference, not a fused or architecture-specific kernel.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SgfError::InvalidInput`] if the query dimension is wrong, a query
+    /// component is non-finite, the field is empty, or normalization is not finite.
     pub fn attend(&self, query: &[f32]) -> Result<Vec<f32>, SgfError> {
         if query.len() != self.key_dimension {
             return Err(SgfError::InvalidInput(
