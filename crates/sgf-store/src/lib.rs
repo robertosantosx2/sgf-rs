@@ -462,8 +462,7 @@ mod tests {
         assert_eq!(file.metadata().unwrap().len(), original_length);
         assert_eq!(file.seek(SeekFrom::End(0)).unwrap(), original_length);
 
-        append_transactionally(&mut file, |file| file.write_all(b"next complete frame"))
-            .unwrap();
+        append_transactionally(&mut file, |file| file.write_all(b"next complete frame")).unwrap();
 
         file.seek(SeekFrom::Start(0)).unwrap();
         let mut bytes = Vec::new();
