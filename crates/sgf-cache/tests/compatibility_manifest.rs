@@ -1,5 +1,7 @@
 use sgf_cache::{CompatibilityManifest, ManifestError, Parallelism};
 
+type ManifestMutation = Box<dyn Fn(&mut CompatibilityManifest)>;
+
 fn manifest() -> CompatibilityManifest {
     CompatibilityManifest {
         engine: "tensorfold".into(),
@@ -46,7 +48,7 @@ fn canonical_manifest_encoding_is_deterministic() {
 fn every_compatibility_dimension_changes_the_canonical_identity() {
     let original = manifest();
     let baseline = original.canonical_bytes().unwrap();
-    let mutations: Vec<Box<dyn Fn(&mut CompatibilityManifest)>> = vec![
+    let mutations: Vec<ManifestMutation> = vec![
         Box::new(|m| m.engine.push_str("-other")),
         Box::new(|m| m.runtime_abi.push_str("-other")),
         Box::new(|m| m.runtime_build.push_str("-other")),
