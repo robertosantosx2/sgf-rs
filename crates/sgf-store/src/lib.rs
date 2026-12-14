@@ -436,6 +436,7 @@ mod tests {
         ));
         std::fs::remove_file(path).unwrap();
     }
+
     #[test]
     fn failed_partial_append_rolls_back_and_allows_the_next_append() {
         let path = path();
