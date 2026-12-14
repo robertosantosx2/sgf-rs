@@ -1,3 +1,5 @@
+pub mod simulator;
+
 //! Synthetic attention baselines and payload accounting helpers.
 #![forbid(unsafe_code)]
 
