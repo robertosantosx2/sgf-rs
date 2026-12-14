@@ -15,18 +15,30 @@ pub struct RecallHit {
 #[must_use]
 pub fn lexical_score(query: &str, record: &MemoryRecord) -> RecallHit {
     let text = String::from_utf8_lossy(&record.payload).to_lowercase();
-    let score = query.split_whitespace()
+    let score = query
+        .split_whitespace()
         .filter(|term| !term.is_empty())
         .filter(|term| text.contains(&term.to_lowercase()))
         .count();
-    RecallHit { record_id: record.id, score }
+    RecallHit {
+        record_id: record.id,
+        score,
+    }
 }
 
 /// Scores records and returns the highest lexical matches in deterministic order.
 #[must_use]
 pub fn rank_records(query: &str, records: &[MemoryRecord], limit: usize) -> Vec<RecallHit> {
-    let mut hits = records.iter().map(|record| lexical_score(query, record)).collect::<Vec<_>>();
-    hits.sort_by(|left, right| right.score.cmp(&left.score).then_with(|| left.record_id.cmp(&right.record_id)));
+    let mut hits = records
+        .iter()
+        .map(|record| lexical_score(query, record))
+        .collect::<Vec<_>>();
+    hits.sort_by(|left, right| {
+        right
+            .score
+            .cmp(&left.score)
+            .then_with(|| left.record_id.cmp(&right.record_id))
+    });
     hits.truncate(limit);
     hits
 }
@@ -80,30 +92,56 @@ pub enum WriteReason {
 /// Result of evaluating a candidate for orbital persistence.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WriteDecision {
-    Store { score: f32, reasons: Vec<WriteReason> },
+    Store {
+        score: f32,
+        reasons: Vec<WriteReason>,
+    },
     SkipSensitive,
-    SkipBelowThreshold { score: f32 },
+    SkipBelowThreshold {
+        score: f32,
+    },
 }
 
 impl WritePolicy {
     /// Evaluates a candidate. Sensitive content is rejected before scoring.
     pub fn evaluate(self, signals: WriteSignals) -> Result<WriteDecision, SgfError> {
         let normalized = [signals.surprisal, signals.novelty];
-        let weights = [self.surprisal_weight, self.novelty_weight,
-            self.explicit_fact_bonus, self.named_entity_bonus, self.threshold];
-        if normalized.iter().any(|value| !value.is_finite() || !(0.0..=1.0).contains(value)) {
-            return Err(SgfError::InvalidInput("write signals must be finite and normalized to [0, 1]"));
+        let weights = [
+            self.surprisal_weight,
+            self.novelty_weight,
+            self.explicit_fact_bonus,
+            self.named_entity_bonus,
+            self.threshold,
+        ];
+        if normalized
+            .iter()
+            .any(|value| !value.is_finite() || !(0.0..=1.0).contains(value))
+        {
+            return Err(SgfError::InvalidInput(
+                "write signals must be finite and normalized to [0, 1]",
+            ));
         }
-        if weights.iter().any(|value| !value.is_finite() || *value < 0.0) {
-            return Err(SgfError::InvalidInput("write policy weights and threshold must be finite and non-negative"));
+        if weights
+            .iter()
+            .any(|value| !value.is_finite() || *value < 0.0)
+        {
+            return Err(SgfError::InvalidInput(
+                "write policy weights and threshold must be finite and non-negative",
+            ));
         }
-        if signals.sensitive { return Ok(WriteDecision::SkipSensitive); }
+        if signals.sensitive {
+            return Ok(WriteDecision::SkipSensitive);
+        }
 
-        let mut score = signals.surprisal * self.surprisal_weight
-            + signals.novelty * self.novelty_weight;
+        let mut score =
+            signals.surprisal * self.surprisal_weight + signals.novelty * self.novelty_weight;
         let mut reasons = Vec::new();
-        if signals.surprisal > 0.0 { reasons.push(WriteReason::Surprisal); }
-        if signals.novelty > 0.0 { reasons.push(WriteReason::Novelty); }
+        if signals.surprisal > 0.0 {
+            reasons.push(WriteReason::Surprisal);
+        }
+        if signals.novelty > 0.0 {
+            reasons.push(WriteReason::Novelty);
+        }
         if signals.explicit_fact {
             score += self.explicit_fact_bonus;
             reasons.push(WriteReason::ExplicitFact);
@@ -143,34 +181,54 @@ mod tests {
 
     #[test]
     fn ranking_is_stable_and_respects_limit() {
-        let records = [record(7, "rust memory"), record(2, "rust field"), record(4, "rust")];
+        let records = [
+            record(7, "rust memory"),
+            record(2, "rust field"),
+            record(4, "rust"),
+        ];
         let hits = rank_records("rust", &records, 2);
-        assert_eq!(hits.iter().map(|hit| hit.record_id).collect::<Vec<_>>(), vec![2, 4]);
+        assert_eq!(
+            hits.iter().map(|hit| hit.record_id).collect::<Vec<_>>(),
+            vec![2, 4]
+        );
     }
 
     #[test]
     fn sensitive_candidates_are_skipped_by_default() {
-        let decision = WritePolicy::default().evaluate(WriteSignals {
-            surprisal: 1.0, novelty: 1.0, explicit_fact: true,
-            named_entity: true, sensitive: true,
-        }).unwrap();
+        let decision = WritePolicy::default()
+            .evaluate(WriteSignals {
+                surprisal: 1.0,
+                novelty: 1.0,
+                explicit_fact: true,
+                named_entity: true,
+                sensitive: true,
+            })
+            .unwrap();
         assert_eq!(decision, WriteDecision::SkipSensitive);
     }
 
     #[test]
     fn explicit_facts_can_pass_even_with_low_surprisal() {
-        let decision = WritePolicy::default().evaluate(WriteSignals {
-            surprisal: 0.0, novelty: 0.0, explicit_fact: true,
-            named_entity: true, sensitive: false,
-        }).unwrap();
+        let decision = WritePolicy::default()
+            .evaluate(WriteSignals {
+                surprisal: 0.0,
+                novelty: 0.0,
+                explicit_fact: true,
+                named_entity: true,
+                sensitive: false,
+            })
+            .unwrap();
         assert!(matches!(decision, WriteDecision::Store { .. }));
     }
 
     #[test]
     fn rejects_out_of_range_write_signals() {
         let decision = WritePolicy::default().evaluate(WriteSignals {
-            surprisal: 1.1, novelty: 0.0, explicit_fact: false,
-            named_entity: false, sensitive: false,
+            surprisal: 1.1,
+            novelty: 0.0,
+            explicit_fact: false,
+            named_entity: false,
+            sensitive: false,
         });
         assert!(decision.is_err());
     }

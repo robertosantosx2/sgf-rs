@@ -1,12 +1,15 @@
 //! Minimal CLI for ingesting exact source records and inspecting an orbital store.
 #![forbid(unsafe_code)]
 
-use std::env;
-use std::process::ExitCode;
 use sgf_core::{MemoryRecord, SessionId, TokenPosition, TokenRange};
 use sgf_store::OrbitalStore;
+use std::env;
+use std::process::ExitCode;
 
-fn required(args: &mut impl Iterator<Item = String>, name: &str) -> Result<String, Box<dyn std::error::Error>> {
+fn required(
+    args: &mut impl Iterator<Item = String>,
+    name: &str,
+) -> Result<String, Box<dyn std::error::Error>> {
     args.next().ok_or_else(|| format!("missing {name}").into())
 }
 
@@ -45,7 +48,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let record = MemoryRecord::exact_source(id, session, range, payload);
             let mut store = OrbitalStore::open(path)?;
             store.append(&record)?;
-            println!("stored record_id={} payload_bytes={}", id, record.payload.len());
+            println!(
+                "stored record_id={} payload_bytes={}",
+                id,
+                record.payload.len()
+            );
         }
         _ => {
             return Err(

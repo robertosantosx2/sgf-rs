@@ -19,7 +19,9 @@ impl SessionId {
 
     /// Returns the identifier as text.
     #[must_use]
-    pub fn as_str(&self) -> &str { &self.0 }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// Absolute token position within a session.
@@ -29,40 +31,60 @@ pub struct TokenPosition(u64);
 impl TokenPosition {
     /// Creates a token position.
     #[must_use]
-    pub const fn new(value: u64) -> Self { Self(value) }
+    pub const fn new(value: u64) -> Self {
+        Self(value)
+    }
 
     /// Returns the numeric position.
     #[must_use]
-    pub const fn get(self) -> u64 { self.0 }
+    pub const fn get(self) -> u64 {
+        self.0
+    }
 }
 
 /// Half-open token range [start, end).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct TokenRange { start: TokenPosition, end: TokenPosition }
+pub struct TokenRange {
+    start: TokenPosition,
+    end: TokenPosition,
+}
 
 impl TokenRange {
     /// Creates a non-empty range.
     pub fn new(start: TokenPosition, end: TokenPosition) -> Result<Self, SgfError> {
-        if start >= end { return Err(SgfError::InvalidInput("token range must be non-empty")); }
+        if start >= end {
+            return Err(SgfError::InvalidInput("token range must be non-empty"));
+        }
         Ok(Self { start, end })
     }
 
     /// First included position.
     #[must_use]
-    pub const fn start(self) -> TokenPosition { self.start }
+    pub const fn start(self) -> TokenPosition {
+        self.start
+    }
 
     /// First excluded position.
     #[must_use]
-    pub const fn end(self) -> TokenPosition { self.end }
+    pub const fn end(self) -> TokenPosition {
+        self.end
+    }
 
     /// Number of token positions in the range.
     #[must_use]
-    pub const fn len(self) -> u64 { self.end.0 - self.start.0 }
+    pub const fn len(self) -> u64 {
+        self.end.0 - self.start.0
+    }
 }
 
 /// Fidelity class; approximate representations must never masquerade as originals.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Fidelity { ExactSource, ExactKv, ApproxReconstructed, SemanticSummary }
+pub enum Fidelity {
+    ExactSource,
+    ExactKv,
+    ApproxReconstructed,
+    SemanticSummary,
+}
 
 /// An immutable source record with provenance.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -77,7 +99,13 @@ pub struct MemoryRecord {
 impl MemoryRecord {
     /// Constructs an exact source record.
     pub fn exact_source(id: u64, session: SessionId, range: TokenRange, payload: Vec<u8>) -> Self {
-        Self { id, session, range, payload, fidelity: Fidelity::ExactSource }
+        Self {
+            id,
+            session,
+            range,
+            payload,
+            fidelity: Fidelity::ExactSource,
+        }
     }
 }
 
@@ -103,12 +131,18 @@ impl fmt::Display for SgfError {
 
 impl std::error::Error for SgfError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        if let Self::Io(error) = self { Some(error) } else { None }
+        if let Self::Io(error) = self {
+            Some(error)
+        } else {
+            None
+        }
     }
 }
 
 impl From<std::io::Error> for SgfError {
-    fn from(value: std::io::Error) -> Self { Self::Io(value) }
+    fn from(value: std::io::Error) -> Self {
+        Self::Io(value)
+    }
 }
 
 #[cfg(test)]
