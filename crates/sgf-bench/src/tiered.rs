@@ -127,7 +127,9 @@ impl TieredCache {
             match tier {
                 CacheTier::LocalHbm => {
                     self.metrics.local_hits = self.metrics.local_hits.saturating_add(1);
-                    self.local.entry(instance).or_default().get_mut(block).expect("located local block").last_use = self.clock;
+                    if let Some(resident) = self.local.entry(instance).or_default().get_mut(block) {
+                        resident.last_use = self.clock;
+                    }
                 }
                 CacheTier::PeerHbm => {
                     self.metrics.peer_hits = self.metrics.peer_hits.saturating_add(1);
@@ -163,17 +165,20 @@ impl TieredCache {
         if self.config.local_capacity_blocks == 0 {
             return;
         }
-        let cache = self.local.entry(instance).or_default();
-        if !cache.contains_key(&block) && cache.len() >= self.config.local_capacity_blocks {
-            if let Some(victim) = cache.iter()
-                .min_by_key(|(identity, resident)| (resident.last_use, **identity))
-                .map(|(identity, _)| *identity)
-            {
-                if let Some(evicted) = cache.remove(&victim) {
-                    self.metrics.local_evictions = self.metrics.local_evictions.saturating_add(1);
-                    self.insert_host(victim, evicted.last_use);
-                }
+        let evicted = {
+            let cache = self.local.entry(instance).or_default();
+            if !cache.contains_key(&block) && cache.len() >= self.config.local_capacity_blocks {
+                let victim = cache.iter()
+                    .min_by_key(|(identity, resident)| (resident.last_use, **identity))
+                    .map(|(identity, _)| *identity);
+                victim.and_then(|identity| cache.remove(&identity).map(|resident| (identity, resident)))
+            } else {
+                None
             }
+        };
+        if let Some((victim, resident)) = evicted {
+            self.metrics.local_evictions = self.metrics.local_evictions.saturating_add(1);
+            self.insert_host(victim, resident.last_use);
         }
         self.local.entry(instance).or_default().insert(block, Resident { last_use: self.clock });
     }
