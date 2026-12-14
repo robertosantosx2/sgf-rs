@@ -34,7 +34,7 @@ impl OrbitalStore {
             file.sync_all()?;
         } else {
             let mut magic = [0_u8; 8];
-            file.read_exact(&mut magic)?;
+            read_exact_frame(&mut file, &mut magic, "truncated store header")?;
             if &magic != MAGIC {
                 return Err(SgfError::CorruptData("unknown SGF store header"));
             }
@@ -92,17 +92,19 @@ impl OrbitalStore {
             if read == 0 {
                 break;
             }
-            self.file
-                .read_exact(&mut length[1..])
-                .map_err(|_| SgfError::CorruptData("truncated frame length"))?;
+            read_exact_frame(
+                &mut self.file,
+                &mut length[1..],
+                "truncated frame length",
+            )?;
             let size = u32::from_le_bytes(length) as usize;
             if size > MAX_FIELD + 1024 {
                 return Err(SgfError::CorruptData("frame exceeds maximum size"));
             }
             let mut body = vec![0; size];
-            self.file.read_exact(&mut body)?;
+            read_exact_frame(&mut self.file, &mut body, "truncated frame body")?;
             let mut checksum = [0_u8; 4];
-            self.file.read_exact(&mut checksum)?;
+            read_exact_frame(&mut self.file, &mut checksum, "truncated checksum")?;
             if checksum32(&body) != u32::from_le_bytes(checksum) {
                 return Err(SgfError::CorruptData("record checksum mismatch"));
             }
@@ -118,18 +120,15 @@ impl OrbitalStore {
         let length = file.metadata()?.len();
         while offset < length {
             let mut prefix = [0_u8; 4];
-            file.read_exact(&mut prefix)
-                .map_err(|_| SgfError::CorruptData("truncated frame length"))?;
+            read_exact_frame(file, &mut prefix, "truncated frame length")?;
             let size = u32::from_le_bytes(prefix) as usize;
             if size > MAX_FIELD + 1024 {
                 return Err(SgfError::CorruptData("frame exceeds maximum size"));
             }
             let mut body = vec![0; size];
-            file.read_exact(&mut body)
-                .map_err(|_| SgfError::CorruptData("truncated frame body"))?;
+            read_exact_frame(file, &mut body, "truncated frame body")?;
             let mut checksum = [0_u8; 4];
-            file.read_exact(&mut checksum)
-                .map_err(|_| SgfError::CorruptData("truncated checksum"))?;
+            read_exact_frame(file, &mut checksum, "truncated checksum")?;
             if checksum32(&body) != u32::from_le_bytes(checksum) {
                 return Err(SgfError::CorruptData("record checksum mismatch"));
             }
@@ -140,6 +139,22 @@ impl OrbitalStore {
             return Err(SgfError::CorruptData("misaligned store tail"));
         }
         Ok(())
+    }
+}
+
+
+/// Reads a complete frame component, distinguishing a truncated file from an I/O failure.
+fn read_exact_frame(
+    reader: &mut impl Read,
+    buffer: &mut [u8],
+    truncated_message: &'static str,
+) -> Result<(), SgfError> {
+    match reader.read_exact(buffer) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
+            Err(SgfError::CorruptData(truncated_message))
+        }
+        Err(error) => Err(SgfError::Io(error)),
     }
 }
 
@@ -263,6 +278,64 @@ mod tests {
         assert!(matches!(
             OrbitalStore::open(&path),
             Err(SgfError::CorruptData(_))
+        ));
+        std::fs::remove_file(path).unwrap();
+    }
+
+
+    #[test]
+    fn read_all_reports_truncated_body_as_corrupt_data() {
+        let path = path();
+        let record = MemoryRecord::exact_source(
+            4,
+            SessionId::new("body-tail").unwrap(),
+            TokenRange::new(TokenPosition::new(0), TokenPosition::new(1)).unwrap(),
+            b"payload".to_vec(),
+        );
+        let mut store = OrbitalStore::open(&path).unwrap();
+        store.append(&record).unwrap();
+        let length = std::fs::metadata(&path).unwrap().len();
+        let truncator = OpenOptions::new().write(true).open(&path).unwrap();
+        truncator.set_len(length - 6).unwrap();
+        assert!(matches!(
+            store.read_all(),
+            Err(SgfError::CorruptData("truncated frame body"))
+        ));
+        drop(truncator);
+        drop(store);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn read_all_reports_truncated_checksum_as_corrupt_data() {
+        let path = path();
+        let record = MemoryRecord::exact_source(
+            5,
+            SessionId::new("checksum-tail").unwrap(),
+            TokenRange::new(TokenPosition::new(0), TokenPosition::new(1)).unwrap(),
+            b"payload".to_vec(),
+        );
+        let mut store = OrbitalStore::open(&path).unwrap();
+        store.append(&record).unwrap();
+        let length = std::fs::metadata(&path).unwrap().len();
+        let truncator = OpenOptions::new().write(true).open(&path).unwrap();
+        truncator.set_len(length - 2).unwrap();
+        assert!(matches!(
+            store.read_all(),
+            Err(SgfError::CorruptData("truncated checksum"))
+        ));
+        drop(truncator);
+        drop(store);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_truncated_store_header_as_corrupt_data() {
+        let path = path();
+        std::fs::write(&path, b"SGF").unwrap();
+        assert!(matches!(
+            OrbitalStore::open(&path),
+            Err(SgfError::CorruptData("truncated store header"))
         ));
         std::fs::remove_file(path).unwrap();
     }
