@@ -616,7 +616,6 @@ mod tests {
         assert_eq!(host_cache.access(0, &[1]), 1);
         assert_eq!(host_cache.locate(0, 1), CacheTier::Host);
     }
-}
     #[test]
     fn shared_prefix_remains_reachable_from_peer_after_cross_session_pressure() {
         let mut cache = TieredCache::new(TieredConfig {
@@ -637,3 +636,4 @@ mod tests {
         assert!(cache.metrics().peer_promotions >= 1);
     }
 
+}
