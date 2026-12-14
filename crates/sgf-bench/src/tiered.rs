@@ -99,16 +99,27 @@ impl TieredCache {
     /// Returns current local and host occupancy.
     #[must_use]
     pub fn occupancy(&self) -> (usize, usize) {
-        (self.local.values().map(BTreeMap::len).sum(), self.host.len())
+        (
+            self.local.values().map(BTreeMap::len).sum(),
+            self.host.len(),
+        )
     }
 
     /// Returns the first reachable tier for a block from one requesting instance.
     #[must_use]
     pub fn locate(&self, instance: u32, block: u64) -> CacheTier {
-        if self.local.get(&instance).is_some_and(|cache| cache.contains_key(&block)) {
+        if self
+            .local
+            .get(&instance)
+            .is_some_and(|cache| cache.contains_key(&block))
+        {
             return CacheTier::LocalHbm;
         }
-        if self.local.iter().any(|(owner, cache)| *owner != instance && cache.contains_key(&block)) {
+        if self
+            .local
+            .iter()
+            .any(|(owner, cache)| *owner != instance && cache.contains_key(&block))
+        {
             return CacheTier::PeerHbm;
         }
         if self.host.contains_key(&block) {
@@ -134,20 +145,29 @@ impl TieredCache {
                 CacheTier::PeerHbm => {
                     self.metrics.peer_hits = self.metrics.peer_hits.saturating_add(1);
                     self.metrics.peer_promotions = self.metrics.peer_promotions.saturating_add(1);
-                    self.metrics.abstract_cost = self.metrics.abstract_cost.saturating_add(self.config.peer_cost);
+                    self.metrics.abstract_cost = self
+                        .metrics
+                        .abstract_cost
+                        .saturating_add(self.config.peer_cost);
                     let _ = self.insert_local(instance, *block);
                 }
                 CacheTier::Host => {
                     self.metrics.host_hits = self.metrics.host_hits.saturating_add(1);
                     self.metrics.host_promotions = self.metrics.host_promotions.saturating_add(1);
-                    self.metrics.abstract_cost = self.metrics.abstract_cost.saturating_add(self.config.host_cost);
+                    self.metrics.abstract_cost = self
+                        .metrics
+                        .abstract_cost
+                        .saturating_add(self.config.host_cost);
                     if self.insert_local(instance, *block) {
                         self.host.remove(block);
                     }
                 }
                 CacheTier::Miss => {
                     self.metrics.misses = self.metrics.misses.saturating_add(1);
-                    self.metrics.abstract_cost = self.metrics.abstract_cost.saturating_add(self.config.recompute_cost);
+                    self.metrics.abstract_cost = self
+                        .metrics
+                        .abstract_cost
+                        .saturating_add(self.config.recompute_cost);
                     break;
                 }
             }
@@ -169,10 +189,13 @@ impl TieredCache {
         let evicted = {
             let cache = self.local.entry(instance).or_default();
             if !cache.contains_key(&block) && cache.len() >= self.config.local_capacity_blocks {
-                let victim = cache.iter()
+                let victim = cache
+                    .iter()
                     .min_by_key(|(identity, resident)| (resident.last_use, **identity))
                     .map(|(identity, _)| *identity);
-                victim.and_then(|identity| cache.remove(&identity).map(|resident| (identity, resident)))
+                victim.and_then(|identity| {
+                    cache.remove(&identity).map(|resident| (identity, resident))
+                })
             } else {
                 None
             }
@@ -181,7 +204,12 @@ impl TieredCache {
             self.metrics.local_evictions = self.metrics.local_evictions.saturating_add(1);
             self.insert_host(victim, resident.last_use);
         }
-        self.local.entry(instance).or_default().insert(block, Resident { last_use: self.clock });
+        self.local.entry(instance).or_default().insert(
+            block,
+            Resident {
+                last_use: self.clock,
+            },
+        );
         true
     }
 
@@ -190,7 +218,9 @@ impl TieredCache {
             return;
         }
         if !self.host.contains_key(&block) && self.host.len() >= self.config.host_capacity_blocks {
-            if let Some(victim) = self.host.iter()
+            if let Some(victim) = self
+                .host
+                .iter()
                 .min_by_key(|(identity, resident)| (resident.last_use, **identity))
                 .map(|(identity, _)| *identity)
             {
