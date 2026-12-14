@@ -372,15 +372,21 @@ mod tests {
     fn single_hbm_copy_is_not_reclaimed_just_because_host_copy_exists() {
         let mut directory = ResidencyDirectory::default();
         let key = id(6);
-        directory.register(key, ReplicaLocation::InstanceHbm {
-            instance: 0,
-            allocation: 1,
-            generation: 1,
-        });
-        directory.register(key, ReplicaLocation::Host {
-            object: 2,
-            generation: 2,
-        });
+        directory.register(
+            key,
+            ReplicaLocation::InstanceHbm {
+                instance: 0,
+                allocation: 1,
+                generation: 1,
+            },
+        );
+        directory.register(
+            key,
+            ReplicaLocation::Host {
+                object: 2,
+                generation: 2,
+            },
+        );
         assert_eq!(directory.reclaim_duplicate_hbm(&key), None);
     }
 
