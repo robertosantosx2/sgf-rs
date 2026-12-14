@@ -128,6 +128,31 @@ impl ResidencyDirectory {
         entry.replicas.remove(location)
     }
 
+    /// Evicts one exact physical replica after the caller has decided to discard it.
+    ///
+    /// Unlike `remove_generation`, this operation may remove the final copy and
+    /// delete the logical directory entry. It rejects pinned replicas. Callers must use it
+    /// only after an explicit cache-eviction decision, never as a transfer primitive.
+    pub fn evict_unpinned_replica(
+        &mut self,
+        id: &LogicalBlockId,
+        location: &ReplicaLocation,
+    ) -> bool {
+        if self.pins.contains_key(&(*id, location.clone())) {
+            return false;
+        }
+        let Some(entry) = self.entries.get_mut(id) else {
+            return false;
+        };
+        if !entry.replicas.remove(location) {
+            return false;
+        }
+        if entry.replicas.is_empty() {
+            self.entries.remove(id);
+        }
+        true
+    }
+
     /// Removes a redundant HBM replica before any host or last-copy replica.
     ///
     /// The caller must ensure that the candidate is inactive and unpinned.
@@ -285,6 +310,46 @@ mod tests {
             namespace: NamespaceDigest(Digest([1; 32])),
             prefix_digest: Digest([n; 32]),
         }
+    }
+
+    #[test]
+    fn explicit_eviction_can_remove_last_copy_but_never_a_pinned_copy() {
+        let mut directory = ResidencyDirectory::default();
+        let key = id(7);
+        let location = ReplicaLocation::InstanceHbm {
+            instance: 0,
+            allocation: 7,
+            generation: 1,
+        };
+        directory.register(key, location.clone());
+
+        assert!(directory.pin(key, location.clone()));
+        assert!(!directory.evict_unpinned_replica(&key, &location));
+        assert!(directory.unpin(&key, &location));
+        assert!(directory.evict_unpinned_replica(&key, &location));
+        assert!(directory.get(&key).is_none());
+        assert_eq!(directory.logical_blocks(), 0);
+    }
+
+    #[test]
+    fn explicit_eviction_removes_only_the_selected_physical_replica() {
+        let mut directory = ResidencyDirectory::default();
+        let key = id(8);
+        let local = ReplicaLocation::InstanceHbm {
+            instance: 0,
+            allocation: 8,
+            generation: 1,
+        };
+        let host = ReplicaLocation::Host {
+            object: 8,
+            generation: 1,
+        };
+        directory.register(key, local.clone());
+        directory.register(key, host.clone());
+
+        assert!(directory.evict_unpinned_replica(&key, &local));
+        let remaining = directory.get(&key).expect("host copy remains");
+        assert_eq!(remaining.replicas().cloned().collect::<Vec<_>>(), vec![host]);
     }
 
     #[test]
