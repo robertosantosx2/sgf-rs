@@ -15,4 +15,10 @@ Body fields in order:
 7. `u32 payload_len`
 8. opaque payload bytes
 
-Maximum payload is 64 MiB. Maximum frame body is payload limit plus 1024 bytes. Unknown versions, invalid fields, checksum mismatches and truncated frames are errors. FNV-1a is for accidental corruption detection only, not tamper resistance. Version 1 has no index; reads are sequential.
+Maximum payload is 64 MiB. Maximum frame body is payload limit plus 1024 bytes. Unknown versions, invalid fields, checksum mismatches and truncated frames are errors. Truncated headers, frame lengths, bodies and checksums are reported as `CorruptData`; non-EOF filesystem read failures remain `Io`. FNV-1a is for accidental corruption detection only, not tamper resistance. Version 1 has no index; reads are sequential.
+
+## Append failure behavior
+
+An append records the previous end offset before writing its frame. If writing or syncing reports an error, the implementation attempts to truncate the file to that offset, sync the truncation and restore the cursor. If rollback succeeds, the previous committed bytes remain intact and the original I/O error is returned. If rollback also fails, the returned I/O error contains both failure contexts.
+
+This is not a power-loss transaction protocol. A sudden process termination or power failure can still leave a partial tail; opening the store rejects that tail as corruption. There is no automatic tail repair or multi-process writer coordination.
