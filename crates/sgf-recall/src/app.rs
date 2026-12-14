@@ -141,14 +141,14 @@ impl AdaptivePrefixPortfolio {
             }
             state.returns = state.returns.saturating_add(1);
             let denominator = (state.returns as f64).sqrt().max(1.0);
-            for bin in 0..8 {
+            for (bin, estimate) in state.retention.iter_mut().enumerate() {
                 let start = prompt.len() * bin / 8;
                 let end = prompt.len() * (bin + 1) / 8;
                 let retained = end.saturating_sub(start);
                 let kept = end.min(common_prefix).saturating_sub(start.min(common_prefix));
                 let observed = if retained == 0 { 1.0 } else { kept as f64 / retained as f64 };
-                state.retention[bin] += (observed - state.retention[bin]) / denominator;
-                state.retention[bin] = state.retention[bin].clamp(0.0, 1.0);
+                *estimate += (observed - *estimate) / denominator;
+                *estimate = estimate.clamp(0.0, 1.0);
             }
             state.prompt = prompt.to_vec();
             state.last_request = request_index;
@@ -177,9 +177,9 @@ impl AdaptivePrefixPortfolio {
     /// Selects the APP model using deterministic discounted shadow rewards.
     pub fn observe_shadow_feedback(&mut self, retained_prefix: [usize; 3], actual_lcp: usize, step: u64) {
         let gamma = 1.0 / ((step.saturating_add(1) as f64).sqrt().max(1.0));
-        for (index, retained) in retained_prefix.into_iter().enumerate() {
+        for (reward_slot, retained) in self.rewards.iter_mut().zip(retained_prefix) {
             let reward = retained.min(actual_lcp) as f64;
-            self.rewards[index] += gamma * (reward - self.rewards[index]);
+            *reward_slot += gamma * (reward - *reward_slot);
         }
         let mut best = 0;
         for index in 1..3 {
