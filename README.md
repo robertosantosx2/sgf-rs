@@ -13,8 +13,9 @@ All contributions MUST follow [Beautiful Rust](https://github.com/morganlinton/B
 - `sgf-core`: validated domain types, ranges, provenance and fidelity labels.
 - `sgf-field`: bounded recent window and fixed-capacity vector semantic field.
 - `sgf-store`: append-only exact-source persistence with versioned framing and corruption checks.
-- `sgf-recall`: deterministic lexical recall baseline and configurable write policy.
-- `sgf-bench`: synthetic full-attention reference and approximation-error metrics.
+- `sgf-recall`: deterministic lexical recall baseline, configurable write policy, and initial rewrite-aware APP eviction policy.
+- `sgf-cache`: exact-KV logical block identities, replica directory and generation-fenced transfer primitives (abstract control-plane model).
+- `sgf-bench`: synthetic full-attention reference, approximation-error metrics and deterministic multi-instance prefix-cache simulator.
 - `sgf-cli`: command-line ingest and store inspection.
 
 See [Architecture](docs/ARCHITECTURE.md), [Algorithm](docs/ALGORITHM.md), [Implementation status](IMPLEMENTATION-STATUS.md), and the [research review](research/ALGORITHM-REVIEW.md). The multi-instance agentic KV work is tracked in the [CoRE/APP paper review](research/CORE-APP-REVIEW.md), [residency control-plane design](docs/MULTI-INSTANCE-KV-RESIDENCY.md), [adaptive eviction specification](docs/ADAPTIVE-PREFIX-PORTFOLIO.md), and [trace benchmark plan](docs/AGENTIC-KV-TRACE-BENCHMARK.md).
