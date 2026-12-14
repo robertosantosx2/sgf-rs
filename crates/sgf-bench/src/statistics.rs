@@ -234,7 +234,6 @@ mod tests {
         assert_eq!(summary.sample_std_dev, 0.0);
     }
 
-
     #[test]
     fn large_finite_dispersion_does_not_overflow_intermediate_squares() {
         let summary = summarize(&[0.0, 1.0e200]).unwrap();
