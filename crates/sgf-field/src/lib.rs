@@ -671,7 +671,6 @@ mod tests {
         assert_eq!(field.wells()[0].key_variance(), 0.0);
     }
 
-
     #[test]
     fn long_replay_preserves_capacity_mass_provenance_and_determinism() {
         let mut left = SemanticField::new(7, 1, 1, MergeWeights::default()).unwrap();
@@ -690,10 +689,7 @@ mod tests {
             assert_eq!(left_event, right_event);
             assert_eq!(left.wells(), right.wells());
             assert!(left.len() <= left.capacity());
-            assert_eq!(
-                left.wells().iter().map(Well::mass).sum::<u64>(),
-                index + 1
-            );
+            assert_eq!(left.wells().iter().map(Well::mass).sum::<u64>(), index + 1);
 
             let provenance_count = left
                 .wells()
@@ -701,10 +697,11 @@ mod tests {
                 .map(|well| well.provenance().len())
                 .sum::<usize>();
             assert_eq!(provenance_count, (index + 1) as usize);
-            assert!(left
-                .wells()
-                .iter()
-                .all(|well| well.mass() as usize == well.provenance().len()));
+            assert!(
+                left.wells()
+                    .iter()
+                    .all(|well| well.mass() as usize == well.provenance().len())
+            );
         }
     }
 
