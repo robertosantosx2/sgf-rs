@@ -25,7 +25,7 @@ fn manifest() -> CompatibilityManifest {
         parallelism: Parallelism {
             tensor: 2,
             pipeline: 2,
-            data: 1,
+            data: 2,
             tensor_rank: 1,
             pipeline_rank: 0,
             data_rank: 0,
@@ -69,7 +69,7 @@ fn every_compatibility_dimension_changes_the_canonical_identity() {
         Box::new(|m| m.parallelism.data += 1),
         Box::new(|m| m.parallelism.tensor_rank = 0),
         Box::new(|m| m.parallelism.pipeline_rank = 1),
-        Box::new(|m| m.parallelism.data_rank = 0),
+        Box::new(|m| m.parallelism.data_rank = 1),
     ];
 
     for (index, mutate) in mutations.iter().enumerate() {
