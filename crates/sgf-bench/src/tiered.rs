@@ -281,11 +281,10 @@ mod tests {
         let mut cache = TieredCache::new(cfg);
         assert_eq!(cache.access(0, &[1, 2]), 0);
         assert_eq!(cache.occupancy(), (0, 0));
-        let mut with_host = config();
-        with_host.local_capacity_blocks = 0;
-        let mut host_cache = TieredCache::new(with_host);
+        let mut host_cache = TieredCache::new(config());
         host_cache.access(0, &[1, 2, 3, 4, 5]);
         assert_eq!(host_cache.locate(0, 1), CacheTier::Host);
+        host_cache.config.local_capacity_blocks = 0;
         assert_eq!(host_cache.access(0, &[1]), 1);
         assert_eq!(host_cache.locate(0, 1), CacheTier::Host);
     }
