@@ -135,14 +135,15 @@ impl TieredCache {
                     self.metrics.peer_hits = self.metrics.peer_hits.saturating_add(1);
                     self.metrics.peer_promotions = self.metrics.peer_promotions.saturating_add(1);
                     self.metrics.abstract_cost = self.metrics.abstract_cost.saturating_add(self.config.peer_cost);
-                    self.insert_local(instance, *block);
+                    let _ = self.insert_local(instance, *block);
                 }
                 CacheTier::Host => {
                     self.metrics.host_hits = self.metrics.host_hits.saturating_add(1);
                     self.metrics.host_promotions = self.metrics.host_promotions.saturating_add(1);
                     self.metrics.abstract_cost = self.metrics.abstract_cost.saturating_add(self.config.host_cost);
-                    self.insert_local(instance, *block);
-                    self.host.remove(block);
+                    if self.insert_local(instance, *block) {
+                        self.host.remove(block);
+                    }
                 }
                 CacheTier::Miss => {
                     self.metrics.misses = self.metrics.misses.saturating_add(1);
@@ -156,14 +157,14 @@ impl TieredCache {
         // Prefill creates the remaining suffix in the requesting instance.
         for block in prompt.iter().skip(frontier) {
             self.clock = self.clock.saturating_add(1);
-            self.insert_local(instance, *block);
+            let _ = self.insert_local(instance, *block);
         }
         frontier
     }
 
-    fn insert_local(&mut self, instance: u32, block: u64) {
+    fn insert_local(&mut self, instance: u32, block: u64) -> bool {
         if self.config.local_capacity_blocks == 0 {
-            return;
+            return false;
         }
         let evicted = {
             let cache = self.local.entry(instance).or_default();
@@ -181,6 +182,7 @@ impl TieredCache {
             self.insert_host(victim, resident.last_use);
         }
         self.local.entry(instance).or_default().insert(block, Resident { last_use: self.clock });
+        true
     }
 
     fn insert_host(&mut self, block: u64, last_use: u64) {
@@ -243,11 +245,18 @@ mod tests {
     }
 
     #[test]
-    fn zero_local_capacity_never_reports_local_or_peer_hits() {
+    fn zero_local_capacity_preserves_host_copy_after_promotion_attempt() {
         let mut cfg = config();
         cfg.local_capacity_blocks = 0;
         let mut cache = TieredCache::new(cfg);
         assert_eq!(cache.access(0, &[1, 2]), 0);
         assert_eq!(cache.occupancy(), (0, 0));
+        let mut with_host = config();
+        with_host.local_capacity_blocks = 0;
+        let mut host_cache = TieredCache::new(with_host);
+        host_cache.access(0, &[1, 2, 3, 4, 5]);
+        assert_eq!(host_cache.locate(0, 1), CacheTier::Host);
+        assert_eq!(host_cache.access(0, &[1]), 1);
+        assert_eq!(host_cache.locate(0, 1), CacheTier::Host);
     }
 }
