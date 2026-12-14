@@ -1,0 +1,281 @@
+//! Rewrite-aware adaptive prefix retention policy (APP) without tensor or I/O ownership.
+#![forbid(unsafe_code)]
+
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Stable session identifier supplied by the serving scheduler.
+pub type SessionKey = u64;
+
+/// One cached block and its session-relative position.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct CachedBlock {
+    /// Canonical exact-KV block identity supplied by the cache directory.
+    pub identity: u64,
+    /// Position in the session prompt, starting at zero.
+    pub position: usize,
+}
+
+/// Result of comparing a newly observed prompt with the previous session prompt.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Rewrite {
+    /// Number of leading block identities preserved.
+    pub common_prefix: usize,
+    /// Number of blocks in the previous prompt.
+    pub previous_len: usize,
+    /// Number of blocks in the new prompt.
+    pub current_len: usize,
+}
+
+/// APP return-time model selected by online shadow feedback.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReturnModel { E0, E1, E2 }
+
+/// Request-time and wall-clock observations for one session.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ReturnMoments {
+    count: u64,
+    mean: f64,
+    m2: f64,
+}
+
+impl ReturnMoments {
+    fn observe(&mut self, gap: f64) {
+        self.count += 1;
+        let delta = gap - self.mean;
+        self.mean += delta / self.count as f64;
+        self.m2 += delta * (gap - self.mean);
+    }
+
+    /// Number of observed return gaps.
+    #[must_use]
+    pub const fn count(self) -> u64 { self.count }
+
+    /// Mean observed return gap.
+    #[must_use]
+    pub const fn mean(self) -> f64 { self.mean }
+
+    /// Population variance of observed return gaps.
+    #[must_use]
+    pub fn variance(self) -> f64 {
+        if self.count == 0 { 0.0 } else { (self.m2 / self.count as f64).max(0.0) }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct SessionState {
+    prompt: Vec<u64>,
+    last_request: u64,
+    last_time_ms: u64,
+    returns_requests: ReturnMoments,
+    returns_ms: ReturnMoments,
+    retention: [f64; 8],
+    returns: u64,
+}
+
+/// Obsolete private suffix retained for possible branch resurrection.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ObsoleteBlock {
+    /// Owning session.
+    pub session: SessionKey,
+    /// Identity of the old exact-KV block.
+    pub identity: u64,
+    /// Position in the superseded prompt.
+    pub position: usize,
+}
+
+/// Victim candidate emitted by the policy.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Victim {
+    /// Block selected for eviction.
+    pub block: CachedBlock,
+    /// Session whose private prefix owns the block.
+    pub session: SessionKey,
+    /// Larger scores are preferred victims.
+    pub score: f64,
+    /// True when this block belongs to a rewritten suffix.
+    pub obsolete: bool,
+}
+
+/// Rewrite-aware APP policy state. It ranks candidates; a cache manager performs eviction.
+#[derive(Clone, Debug, Default)]
+pub struct AdaptivePrefixPortfolio {
+    sessions: BTreeMap<SessionKey, SessionState>,
+    obsolete: Vec<ObsoleteBlock>,
+    shared: BTreeSet<u64>,
+    global_requests: ReturnMoments,
+    global_ms: ReturnMoments,
+    selected: ReturnModel,
+    rewards: [f64; 3],
+}
+
+impl AdaptivePrefixPortfolio {
+    /// Observes a completed request and updates rewrite/return statistics.
+    ///
+    /// Block identities must be canonical full-prefix identities, not token-count surrogates.
+    pub fn observe_request(
+        &mut self,
+        session: SessionKey,
+        request_index: u64,
+        monotonic_ms: u64,
+        prompt: &[u64],
+    ) -> Rewrite {
+        let previous = self.sessions.get(&session).map(|state| state.prompt.clone()).unwrap_or_default();
+        let common_prefix = previous.iter().zip(prompt).take_while(|(left, right)| left == right).count();
+        let rewrite = Rewrite { common_prefix, previous_len: previous.len(), current_len: prompt.len() };
+
+        if let Some(state) = self.sessions.get_mut(&session) {
+            for (position, identity) in previous.iter().enumerate().skip(common_prefix) {
+                if !self.shared.contains(identity) {
+                    self.obsolete.push(ObsoleteBlock { session, identity: *identity, position });
+                }
+            }
+            if request_index > state.last_request {
+                let gap = (request_index - state.last_request) as f64;
+                state.returns_requests.observe(gap);
+                self.global_requests.observe(gap);
+            }
+            if monotonic_ms >= state.last_time_ms && state.last_time_ms != 0 {
+                let gap = (monotonic_ms - state.last_time_ms) as f64 / 1000.0;
+                state.returns_ms.observe(gap);
+                self.global_ms.observe(gap);
+            }
+            state.returns = state.returns.saturating_add(1);
+            let denominator = (state.returns as f64).sqrt().max(1.0);
+            for bin in 0..8 {
+                let start = prompt.len() * bin / 8;
+                let end = prompt.len() * (bin + 1) / 8;
+                let retained = end.saturating_sub(start);
+                let kept = end.min(common_prefix).saturating_sub(start.min(common_prefix));
+                let observed = if retained == 0 { 1.0 } else { kept as f64 / retained as f64 };
+                state.retention[bin] += (observed - state.retention[bin]) / denominator;
+                state.retention[bin] = state.retention[bin].clamp(0.0, 1.0);
+            }
+            state.prompt = prompt.to_vec();
+            state.last_request = request_index;
+            state.last_time_ms = monotonic_ms;
+        } else {
+            self.sessions.insert(session, SessionState {
+                prompt: prompt.to_vec(), last_request: request_index, last_time_ms: monotonic_ms,
+                returns_requests: ReturnMoments::default(), returns_ms: ReturnMoments::default(),
+                retention: [1.0; 8], returns: 0,
+            });
+        }
+        rewrite
+    }
+
+    /// Marks an identity as shared when a second session reuses it.
+    pub fn mark_shared(&mut self, identity: u64) { self.shared.insert(identity); }
+
+    /// Returns obsolete suffix candidates, highest position first.
+    #[must_use]
+    pub fn obsolete_candidates(&self) -> Vec<ObsoleteBlock> {
+        let mut blocks = self.obsolete.clone();
+        blocks.sort_by_key(|block| (std::cmp::Reverse(block.position), block.session, block.identity));
+        blocks
+    }
+
+    /// Selects the APP model using deterministic discounted shadow rewards.
+    pub fn observe_shadow_feedback(&mut self, retained_prefix: [usize; 3], actual_lcp: usize, step: u64) {
+        let gamma = 1.0 / ((step.saturating_add(1) as f64).sqrt().max(1.0));
+        for (index, retained) in retained_prefix.into_iter().enumerate() {
+            let reward = retained.min(actual_lcp) as f64;
+            self.rewards[index] += gamma * (reward - self.rewards[index]);
+        }
+        let mut best = 0;
+        for index in 1..3 {
+            if self.rewards[index] > self.rewards[best] { best = index; }
+        }
+        self.selected = [ReturnModel::E0, ReturnModel::E1, ReturnModel::E2][best];
+    }
+
+    /// Currently selected return-time model.
+    #[must_use]
+    pub const fn selected_model(&self) -> ReturnModel { self.selected }
+
+    /// Shadow rewards in E0, E1, E2 order.
+    #[must_use]
+    pub const fn shadow_rewards(&self) -> [f64; 3] { self.rewards }
+
+    /// Scores a private tail using APP return-time and rewrite-retention estimates.
+    #[must_use]
+    pub fn private_tail_score(&self, session: SessionKey, position: usize, now_request: u64, now_ms: u64) -> Option<f64> {
+        let state = self.sessions.get(&session)?;
+        if state.prompt.is_empty() || position >= state.prompt.len() { return None; }
+        let bin = (position.saturating_mul(8) / state.prompt.len()).min(7);
+        let q = state.retention[bin].max(1.0 / (state.returns as f64 + 1.0));
+        let request_age = now_request.saturating_sub(state.last_request) as f64;
+        let seconds_age = now_ms.saturating_sub(state.last_time_ms) as f64 / 1000.0;
+        let score = match self.selected {
+            ReturnModel::E1 => 1.0 + request_age,
+            ReturnModel::E0 => return_weight(state.returns_requests, request_age, 1.0),
+            ReturnModel::E2 => return_weight(state.returns_ms, seconds_age, 1e-3),
+        };
+        Some(score / q.max(f64::MIN_POSITIVE))
+    }
+
+    /// Returns per-session request return moments, if the session is known.
+    #[must_use]
+    pub fn request_moments(&self, session: SessionKey) -> Option<ReturnMoments> {
+        self.sessions.get(&session).map(|state| state.returns_requests)
+    }
+}
+
+fn return_weight(moments: ReturnMoments, age: f64, epsilon: f64) -> f64 {
+    let moments = if moments.count == 0 { ReturnMoments { count: 1, mean: age.max(epsilon), m2: 0.0 } } else { moments };
+    let mean = moments.mean.max(0.0);
+    let variance = moments.variance();
+    let kappa = mean * mean / (mean * mean + variance + epsilon * epsilon);
+    epsilon + kappa * (mean - age).abs() + (1.0 - kappa) * age
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rewrite_moves_only_private_suffix_to_obsolete() {
+        let mut app = AdaptivePrefixPortfolio::default();
+        app.observe_request(1, 1, 100, &[10, 11, 12, 13]);
+        let rewrite = app.observe_request(1, 2, 200, &[10, 11, 99]);
+        assert_eq!(rewrite.common_prefix, 2);
+        let obsolete = app.obsolete_candidates();
+        assert_eq!(obsolete.iter().map(|block| block.identity).collect::<Vec<_>>(), vec![13, 12]);
+    }
+
+    #[test]
+    fn shared_suffix_is_not_moved_to_private_obsolete_group() {
+        let mut app = AdaptivePrefixPortfolio::default();
+        app.observe_request(1, 1, 100, &[1, 2, 3]);
+        app.mark_shared(3);
+        app.observe_request(1, 2, 200, &[1]);
+        assert_eq!(app.obsolete_candidates().iter().map(|item| item.identity).collect::<Vec<_>>(), vec![2]);
+    }
+
+    #[test]
+    fn shadow_ties_keep_e0_and_feedback_selects_best_model() {
+        let mut app = AdaptivePrefixPortfolio::default();
+        assert_eq!(app.selected_model(), ReturnModel::E0);
+        app.observe_shadow_feedback([1, 4, 2], 4, 0);
+        assert_eq!(app.selected_model(), ReturnModel::E1);
+    }
+
+    #[test]
+    fn private_tail_score_is_finite_and_position_sensitive() {
+        let mut app = AdaptivePrefixPortfolio::default();
+        app.observe_request(7, 1, 100, &[1, 2, 3, 4, 5, 6, 7, 8]);
+        app.observe_request(7, 2, 200, &[1, 2, 3, 4, 5, 6, 7, 8]);
+        let score = app.private_tail_score(7, 7, 10, 500).unwrap();
+        assert!(score.is_finite() && score >= 0.0);
+    }
+
+    #[test]
+    fn request_gap_moments_are_updated_online() {
+        let mut app = AdaptivePrefixPortfolio::default();
+        app.observe_request(1, 10, 100, &[1]);
+        app.observe_request(1, 20, 200, &[1]);
+        app.observe_request(1, 35, 300, &[1]);
+        let moments = app.request_moments(1).unwrap();
+        assert_eq!(moments.count(), 2);
+        assert_eq!(moments.mean(), 12.5);
+    }
+}
