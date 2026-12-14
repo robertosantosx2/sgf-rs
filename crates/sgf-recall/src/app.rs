@@ -499,7 +499,13 @@ mod tests {
         app.observe_request(7, 2, 200, &[10, 11]);
         assert_eq!(app.obsolete_candidates()[0].identity, 13);
         app.forget_unresident(13);
-        assert_eq!(app.obsolete_candidates().iter().map(|block| block.identity).collect::<Vec<_>>(), vec![12]);
+        assert_eq!(
+            app.obsolete_candidates()
+                .iter()
+                .map(|block| block.identity)
+                .collect::<Vec<_>>(),
+            vec![12]
+        );
     }
 
     #[test]
