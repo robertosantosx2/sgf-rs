@@ -25,7 +25,7 @@ pub struct EventEnvelope {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RuntimeEvent {
     /// Runtime is ready and declares its exact compatibility manifest.
-    RuntimeStarted { manifest: CompatibilityManifest },
+    RuntimeStarted { manifest: Box<CompatibilityManifest> },
     /// A request session becomes visible to the policy layer.
     SessionOpened { session_id: String },
     /// A prompt and its canonical exact-prefix identities were observed.
@@ -255,7 +255,7 @@ mod tests {
             1,
             9,
             RuntimeEvent::RuntimeStarted {
-                manifest: manifest(),
+                manifest: Box::new(manifest()),
             },
         );
         assert_eq!(started.validate(None, 0), Ok(()));
