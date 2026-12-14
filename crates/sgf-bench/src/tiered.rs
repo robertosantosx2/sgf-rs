@@ -220,19 +220,27 @@ impl TieredCache {
                         .metrics
                         .abstract_cost
                         .saturating_add(self.config.peer_cost);
-                    let _ = self.insert_local(instance, *block, session, position, request_index, use_app);
+                    let _ = self.insert_local(
+                instance,
+                *block,
+                session,
+                position,
+                request_index,
+                use_app,
+            );
                 }
                 CacheTier::Host => {
                     self.metrics.host_hits = self.metrics.host_hits.saturating_add(1);
                     if let Some(resident) = self.host.get_mut(block) {
                         resident.last_use = self.clock;
+                        resident.last_use_request = request_index;
                     }
                     self.metrics.host_promotions = self.metrics.host_promotions.saturating_add(1);
                     self.metrics.abstract_cost = self
                         .metrics
                         .abstract_cost
                         .saturating_add(self.config.host_cost);
-                    if self.insert_local(instance, *block, session, position, use_app) {
+                    if self.insert_local(instance, *block, session, position, request_index, use_app) {
                         self.host.remove(block);
                     }
                 }
