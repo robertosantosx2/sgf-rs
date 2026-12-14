@@ -142,7 +142,6 @@ impl OrbitalStore {
     }
 }
 
-
 /// Runs one append as a transaction with rollback to the original file length on failure.
 fn append_transactionally(
     file: &mut File,
