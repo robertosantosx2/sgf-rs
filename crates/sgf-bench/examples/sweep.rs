@@ -1,4 +1,4 @@
-//! Deterministic parameter sweep for the synthetic semantic-field evaluator.
+//! Deterministic multi-seed parameter sweep for the synthetic semantic-field evaluator.
 //!
 //! Run with `cargo run --release -p sgf-bench --example sweep`.
 //! CSV is written to stdout; redirect it to preserve the experiment artifact.
@@ -58,6 +58,7 @@ fn workload(
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    const REPLICATES: u64 = 5;
     let default_weights = MergeWeights::default();
     let position_heavy = MergeWeights {
         key_distance: 1.0,
@@ -75,47 +76,55 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ];
 
     println!(
-        "seed,tokens,dimension,slots,dispersion,weights,resident_slots,represented_tokens,compression_ratio,max_abs_error,mse"
+        "replicate,seed,tokens,dimension,slots,dispersion,weights,resident_slots,represented_tokens,compression_ratio,max_abs_error,mse"
     );
     for tokens in token_counts {
         for dimension in dimensions {
             for dispersion in dispersions {
-                let seed = 0x5347_4600_u64
+                let workload_seed = 0x5347_4600_u64
                     ^ (tokens as u64).rotate_left(7)
                     ^ (dimension as u64).rotate_left(19)
                     ^ u64::from(dispersion.to_bits());
-                let (query, keys, values) = workload(tokens, dimension, dispersion, seed);
-                for slots in slot_budgets {
-                    for (weights_name, weights) in weight_profiles {
-                        let config = Config {
-                            tokens,
-                            dimension,
-                            slots,
-                            dispersion,
-                            weights_name,
-                            weights,
-                        };
-                        let result = evaluate_field_attention(
-                            &query,
-                            &keys,
-                            &values,
-                            config.slots,
-                            config.weights,
-                        )?;
-                        let compression_ratio = config.tokens as f64 / result.resident_slots as f64;
-                        println!(
-                            "{seed},{},{},{},{:.6},{},{},{},{:.6},{:.9e},{:.9e}",
-                            config.tokens,
-                            config.dimension,
-                            config.slots,
-                            config.dispersion,
-                            config.weights_name,
-                            result.resident_slots,
-                            result.represented_tokens,
-                            compression_ratio,
-                            result.error.max_absolute_error,
-                            result.error.mean_squared_error
-                        );
+                for replicate in 0..REPLICATES {
+                    let seed = workload_seed
+                        ^ replicate
+                            .wrapping_add(1)
+                            .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                            .rotate_left(23);
+                    let (query, keys, values) = workload(tokens, dimension, dispersion, seed);
+                    for slots in slot_budgets {
+                        for (weights_name, weights) in weight_profiles {
+                            let config = Config {
+                                tokens,
+                                dimension,
+                                slots,
+                                dispersion,
+                                weights_name,
+                                weights,
+                            };
+                            let result = evaluate_field_attention(
+                                &query,
+                                &keys,
+                                &values,
+                                config.slots,
+                                config.weights,
+                            )?;
+                            let compression_ratio =
+                                config.tokens as f64 / result.resident_slots as f64;
+                            println!(
+                                "{replicate},{seed},{},{},{},{:.6},{},{},{},{:.6},{:.9e},{:.9e}",
+                                config.tokens,
+                                config.dimension,
+                                config.slots,
+                                config.dispersion,
+                                config.weights_name,
+                                result.resident_slots,
+                                result.represented_tokens,
+                                compression_ratio,
+                                result.error.max_absolute_error,
+                                result.error.mean_squared_error
+                            );
+                        }
                     }
                 }
             }
