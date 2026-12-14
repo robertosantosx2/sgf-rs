@@ -142,7 +142,9 @@ impl TieredCache {
     ///
     /// This compatibility entry point intentionally does not update APP session state.
     pub fn access(&mut self, instance: u32, prompt: &[u64]) -> usize {
-        self.access_internal(instance, 0, self.metrics.requests.saturating_add(1), self.clock, prompt, false)
+        let request_index = self.metrics.requests.saturating_add(1);
+        let monotonic_ms = self.clock;
+        self.access_internal(instance, 0, request_index, monotonic_ms, prompt, false)
     }
 
     /// Replays one agentic request and uses APP to choose local and host eviction victims.
@@ -520,6 +522,44 @@ mod tests {
         cache.access(0, &[3, 4]);
         assert_eq!(cache.metrics().duplicate_hbm_reclaims, 1);
         assert_eq!(cache.locate(2, 1), CacheTier::PeerHbm);
+    }
+
+    #[test]
+    fn app_evicts_obsolete_suffix_blocks_before_live_private_prefix() {
+        let mut cache = TieredCache::new(TieredConfig {
+            local_capacity_blocks: 3,
+            host_capacity_blocks: 8,
+            peer_cost: 3,
+            host_cost: 8,
+            recompute_cost: 20,
+        });
+
+        cache.access_agentic(0, 7, 1, 100, &[1, 2, 3]);
+        cache.access_agentic(0, 7, 2, 200, &[1, 4, 5]);
+
+        assert_eq!(cache.locate(0, 3), CacheTier::Host);
+        assert_eq!(cache.locate(0, 2), CacheTier::Host);
+        assert_eq!(cache.locate(0, 1), CacheTier::LocalHbm);
+        assert_eq!(cache.locate(0, 4), CacheTier::LocalHbm);
+        assert_eq!(cache.locate(0, 5), CacheTier::LocalHbm);
+    }
+
+    #[test]
+    fn app_marks_cross_session_prefixes_shared_and_preserves_them() {
+        let mut cache = TieredCache::new(TieredConfig {
+            local_capacity_blocks: 2,
+            host_capacity_blocks: 8,
+            peer_cost: 3,
+            host_cost: 8,
+            recompute_cost: 20,
+        });
+
+        cache.access_agentic(0, 1, 1, 100, &[10, 11]);
+        cache.access_agentic(0, 2, 2, 200, &[10, 12]);
+
+        assert_eq!(cache.locate(0, 10), CacheTier::LocalHbm);
+        assert_eq!(cache.locate(0, 11), CacheTier::Host);
+        assert_eq!(cache.locate(0, 12), CacheTier::LocalHbm);
     }
 
     #[test]
