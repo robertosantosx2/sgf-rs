@@ -97,15 +97,15 @@ pub fn replay_trace(
             if capacity == 0 {
                 continue;
             }
-            if !cache.contains_key(identity) && cache.len() >= capacity {
-                if let Some(victim) = cache
+            if !cache.contains_key(identity)
+                && cache.len() >= capacity
+                && let Some(victim) = cache
                     .iter()
                     .min_by_key(|(key, value)| (value.last_use, **key))
                     .map(|(key, _)| *key)
-                {
-                    cache.remove(&victim);
-                    metrics.evictions = metrics.evictions.saturating_add(1);
-                }
+            {
+                cache.remove(&victim);
+                metrics.evictions = metrics.evictions.saturating_add(1);
             }
             cache.insert(*identity, Resident { last_use: clock });
         }
