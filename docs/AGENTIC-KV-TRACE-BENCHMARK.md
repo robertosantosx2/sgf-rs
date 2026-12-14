@@ -48,7 +48,7 @@ Do not combine CoRE mechanisms in a way that removes the only globally reachable
 
 **Stage 3 — trace replay (partial):** `sgf-bench::traces` generates deterministic synthetic interleaved sessions with shared prefixes, private suffix growth, periodic rewrites, short output lengths and think-time metadata. Paired replay currently compares the single-pool LRU and coordinated policies only. There is no real-trace importer and APP/tiered policies are not yet combined in one replay engine.
 
-**Stage 4 — runtime integration (not implemented):** only after simulator correctness, use a supported vLLM connector/Mooncake configuration and instrument actual TTFT, transfer, prefill and cache accounting. Runtime integration is out of scope until separate adapter review.
+**Stage 4 — target-runtime integration (not implemented):** only after simulator correctness and trace evaluation, add observer-first adapters for the three selected runtimes: TensorFold, Strata and LLM.asm. Each adapter must use that engine's native cache identity, allocator, pinning and transfer lifecycle; SGF must not own or reinterpret native KV tensors. Validate one engine at a time with engine-side CI and differential restore tests before measuring TTFT, transfer, prefill and cache accounting. vLLM and Mooncake are explicitly out of scope.
 
 See [Agentic KV simulator usage](AGENTIC-KV-SIMULATOR.md) for exact APIs and reproducible test commands.
 
