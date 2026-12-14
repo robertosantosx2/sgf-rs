@@ -35,8 +35,20 @@ fn transfer_publishes_destination_before_source_can_be_reclaimed() {
     let mut transfer = TransferTxn::begin(source.clone(), destination.clone(), 4);
     assert!(transfer.commit_to_directory(4, id, &mut directory));
     assert_eq!(transfer.phase(), TransferPhase::Committed);
-    assert!(directory.get(&id).unwrap().replicas().any(|item| item == &source));
-    assert!(directory.get(&id).unwrap().replicas().any(|item| item == &destination));
+    assert!(
+        directory
+            .get(&id)
+            .unwrap()
+            .replicas()
+            .any(|item| item == &source)
+    );
+    assert!(
+        directory
+            .get(&id)
+            .unwrap()
+            .replicas()
+            .any(|item| item == &destination)
+    );
 
     assert!(!directory.remove_generation(&id, &source));
     assert!(directory.unpin(&id, &source));
@@ -57,7 +69,13 @@ fn stale_generation_does_not_publish_destination() {
     assert!(!transfer.commit_to_directory(4, id, &mut directory));
     assert_eq!(transfer.phase(), TransferPhase::InFlight);
     assert_eq!(directory.get(&id).unwrap().replicas().count(), 1);
-    assert!(!directory.get(&id).unwrap().replicas().any(|item| item == &destination));
+    assert!(
+        !directory
+            .get(&id)
+            .unwrap()
+            .replicas()
+            .any(|item| item == &destination)
+    );
 }
 
 #[test]
@@ -74,7 +92,13 @@ fn transfer_abort_keeps_source_and_prevents_later_commit() {
     assert_eq!(transfer.phase(), TransferPhase::Aborted);
     assert!(!transfer.commit_to_directory(6, id, &mut directory));
     assert_eq!(directory.get(&id).unwrap().replicas().count(), 1);
-    assert!(directory.get(&id).unwrap().replicas().any(|item| item == &source));
+    assert!(
+        directory
+            .get(&id)
+            .unwrap()
+            .replicas()
+            .any(|item| item == &source)
+    );
 }
 
 #[test]
@@ -87,7 +111,10 @@ fn duplicate_reclamation_skips_pinned_replica() {
     directory.register(id, reclaimable.clone());
     assert!(directory.pin(id, pinned.clone()));
 
-    assert_eq!(directory.reclaim_duplicate_hbm(&id), Some(reclaimable));
+    assert_eq!(
+        directory.reclaim_duplicate_hbm(&id),
+        Some(reclaimable)
+    );
     assert_eq!(directory.get(&id).unwrap().replicas().count(), 1);
     assert!(!directory.evict_unpinned_replica(&id, &pinned));
     assert!(directory.unpin(&id, &pinned));
