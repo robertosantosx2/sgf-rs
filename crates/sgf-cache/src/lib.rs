@@ -365,6 +365,8 @@ mod tests {
         assert!(!directory.remove_generation(&key, &source));
         assert_eq!(directory.reclaim_duplicate_hbm(&key), None);
         assert!(directory.unpin(&key, &source));
+        assert!(!directory.remove_generation(&key, &source));
+        assert!(directory.unpin(&key, &source));
         assert!(directory.remove_generation(&key, &source));
     }
 
