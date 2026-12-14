@@ -680,6 +680,65 @@ mod tests {
     }
 
     #[test]
+    fn stopped_runtime_can_restart_with_a_fresh_generation_and_sequence() {
+        let mut processor = RuntimeEventProcessor::default();
+        started(&mut processor);
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::SessionOpened {
+                    session_id: "session-1".into(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                3,
+                RuntimeEvent::SessionClosed {
+                    session_id: "session-1".into(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(4, RuntimeEvent::RuntimeStopped))
+            .unwrap();
+
+        assert_eq!(processor.generation(), None);
+        assert_eq!(processor.metrics().logical_blocks, 0);
+        assert_eq!(processor.metrics().active_sessions, 0);
+
+        let mut next_manifest = manifest();
+        next_manifest.arena_generation = 10;
+        processor
+            .apply(&EventEnvelope::new(
+                1,
+                10,
+                RuntimeEvent::RuntimeStarted {
+                    manifest: next_manifest,
+                },
+            ))
+            .unwrap();
+        assert_eq!(processor.generation(), Some(10));
+
+        assert_eq!(
+            processor.apply(&event(2, RuntimeEvent::RuntimeStopped)),
+            Err(EventReplayError::InvalidEnvelope(
+                EventError::StaleArenaGeneration
+            ))
+        );
+        processor
+            .apply(&EventEnvelope::new(
+                2,
+                10,
+                RuntimeEvent::SessionOpened {
+                    session_id: "session-2".into(),
+                },
+            ))
+            .unwrap();
+        assert_eq!(processor.metrics().active_sessions, 1);
+    }
+
+    #[test]
     fn shutdown_requires_sessions_pins_and_transfers_to_be_drained() {
         let mut processor = RuntimeEventProcessor::default();
         started(&mut processor);
