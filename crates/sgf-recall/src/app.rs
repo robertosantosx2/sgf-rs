@@ -270,7 +270,19 @@ impl AdaptivePrefixPortfolio {
         now_request: u64,
         now_ms: u64,
     ) -> Option<Victim> {
-        if let Some(obsolete) = self.obsolete_candidates().first() {
+        let candidates = private_candidates
+            .iter()
+            .chain(shared_candidate.iter())
+            .collect::<Vec<_>>();
+        if let Some(obsolete) = self.obsolete_candidates().into_iter().find(|obsolete| {
+            candidates.iter().any(|candidate| {
+                matches!(
+                    candidate,
+                    EvictionCandidate::Private { session, block }
+                        if *session == obsolete.session && block.identity == obsolete.identity
+                )
+            })
+        }) {
             return Some(Victim {
                 block: CachedBlock {
                     identity: obsolete.identity,
@@ -284,7 +296,7 @@ impl AdaptivePrefixPortfolio {
         }
 
         let mut best: Option<Victim> = None;
-        for candidate in private_candidates.iter().chain(shared_candidate.iter()) {
+        for candidate in candidates {
             let (session, block, score, shared) = match candidate {
                 EvictionCandidate::Private { session, block } => {
                     let Some(score) =
@@ -420,6 +432,49 @@ fn return_weight(moments: ReturnMoments, age: f64, epsilon: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn obsolete_block_is_not_selected_when_it_is_not_an_eviction_candidate() {
+        let mut app = AdaptivePrefixPortfolio::default();
+        app.observe_request(1, 1, 100, &[10, 11, 12]);
+        app.observe_request(1, 2, 200, &[10, 99]);
+        app.observe_request(2, 3, 300, &[20, 21, 22]);
+        let available = EvictionCandidate::Private {
+            session: 2,
+            block: CachedBlock {
+                identity: 21,
+                position: 1,
+            },
+        };
+
+        let victim = app
+            .select_victim(&[available], None, 3, 300)
+            .expect("the available private candidate should be selectable");
+
+        assert_eq!(victim.block.identity, 21);
+        assert!(!victim.obsolete);
+    }
+
+    #[test]
+    fn obsolete_candidate_keeps_priority_when_physically_available() {
+        let mut app = AdaptivePrefixPortfolio::default();
+        app.observe_request(1, 1, 100, &[10, 11, 12]);
+        app.observe_request(1, 2, 200, &[10, 99]);
+        let available = EvictionCandidate::Private {
+            session: 1,
+            block: CachedBlock {
+                identity: 12,
+                position: 2,
+            },
+        };
+
+        let victim = app
+            .select_victim(&[available], None, 2, 200)
+            .expect("the obsolete private candidate should be selected");
+
+        assert_eq!(victim.block.identity, 12);
+        assert!(victim.obsolete);
+    }
 
     #[test]
     fn rewrite_moves_only_private_suffix_to_obsolete() {
