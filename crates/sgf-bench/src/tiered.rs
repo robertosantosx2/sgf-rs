@@ -50,6 +50,8 @@ pub struct TieredMetrics {
     pub local_evictions: u64,
     /// Host-tier evictions.
     pub host_evictions: u64,
+    /// HBM replicas reclaimed because another instance still held the logical block.
+    pub duplicate_hbm_reclaims: u64,
     /// Blocks promoted from peer HBM to local HBM.
     pub peer_promotions: u64,
     /// Blocks promoted from host to local HBM.
@@ -221,7 +223,16 @@ impl TieredCache {
         };
         if let Some((victim, resident)) = evicted {
             self.metrics.local_evictions = self.metrics.local_evictions.saturating_add(1);
-            self.insert_host(victim, resident.last_use);
+            let peer_copy_remains = self
+                .local
+                .iter()
+                .any(|(owner, cache)| *owner != instance && cache.contains_key(&victim));
+            if peer_copy_remains {
+                self.metrics.duplicate_hbm_reclaims =
+                    self.metrics.duplicate_hbm_reclaims.saturating_add(1);
+            } else {
+                self.insert_host(victim, resident.last_use);
+            }
         }
         self.local.entry(instance).or_default().insert(
             block,
@@ -284,6 +295,22 @@ mod tests {
         assert_eq!(cache.locate(0, 1), CacheTier::LocalHbm);
         assert_eq!(cache.locate(0, 1), CacheTier::LocalHbm);
         assert_eq!(cache.metrics().host_promotions, 1);
+    }
+
+    #[test]
+    fn evicted_hbm_duplicate_is_reclaimed_before_host_demotion() {
+        let mut cache = TieredCache::new(TieredConfig {
+            local_capacity_blocks: 2,
+            host_capacity_blocks: 8,
+            peer_cost: 3,
+            host_cost: 8,
+            recompute_cost: 20,
+        });
+        cache.access(0, &[1, 2]);
+        cache.access(1, &[1, 3]);
+        cache.access(0, &[3, 4]);
+        assert_eq!(cache.metrics().duplicate_hbm_reclaims, 1);
+        assert_eq!(cache.locate(2, 1), CacheTier::PeerHbm);
     }
 
     #[test]
