@@ -1,8 +1,8 @@
-pub mod identity;
-pub use identity::{CompatibilityManifest, DigestProvider, ManifestError, Parallelism, chained_prefix_digest};
-
 //! Exact-KV identity, global residency directory and safe transfer transitions.
 #![forbid(unsafe_code)]
+
+pub mod identity;
+pub use identity::{CompatibilityManifest, DigestProvider, ManifestError, Parallelism, chained_prefix_digest};
 
 use std::collections::{BTreeMap, BTreeSet};
 
