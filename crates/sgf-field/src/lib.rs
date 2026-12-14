@@ -864,6 +864,7 @@ mod tests {
             }));
         }
     }
+
     #[test]
     fn repeated_extreme_merges_keep_centroids_and_variances_finite() {
         let values = [
