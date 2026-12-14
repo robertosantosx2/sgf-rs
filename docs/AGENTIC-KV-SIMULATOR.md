@@ -103,7 +103,7 @@ The function returns per-tier counters and final local/host occupancy for both p
 
 ## CoRE transfer contract
 
-`ResidencyDirectory` is an in-memory deterministic model. Pin exact replica generations before reads/transfers. `TransferTxn::commit_to_directory` requires a registered pinned source and matching destination generation; it publishes the destination before the caller may unpin and reclaim the source. Last-copy and pinned-copy removal are rejected. This is not a concurrent or distributed protocol: production code still needs atomic leases/fencing, destination reservation, transfer verification, durable metadata, restart reconciliation and safe failure fallback.
+`ResidencyDirectory` is an in-memory deterministic model. Pin exact replica generations before reads/transfers. `TransferTxn::commit_to_directory` requires a registered pinned source and matching destination generation; it publishes the destination before the caller may unpin and reclaim the source with `remove_generation`. That transfer/reclamation path rejects pinned replicas and removal of the final copy. A separate `evict_unpinned_replica` operation permits an explicit policy-driven eviction of the final copy only after it is unpinned, and removes the empty directory entry. This is not a concurrent or distributed protocol: production code still needs atomic leases/fencing, destination reservation, transfer verification, durable metadata, restart reconciliation and safe failure fallback.
 
 ## What these simulators do not prove
 
