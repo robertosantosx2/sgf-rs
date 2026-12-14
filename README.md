@@ -4,9 +4,7 @@ Independent, clean-room research implementation exploring bounded resident seman
 
 **Status:** experimental Phase 1 implementation. This is not a production inference engine, not a drop-in KV-cache replacement, and not a reproduction of the unpublished parts of the Semantic Gravity Fields paper.
 
-## Scope
-
-This repository contains an independent Rust workspace and its research record. It does not copy or vendor code from third-party SGF implementations.
+## Workspace
 
 - `sgf-core`: validated domain types, ranges, provenance and fidelity labels.
 - `sgf-field`: bounded recent window and fixed-capacity vector semantic field.
