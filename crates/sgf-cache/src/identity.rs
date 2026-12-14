@@ -81,9 +81,13 @@ pub enum ManifestError {
 impl fmt::Display for ManifestError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::EmptyField(field) => write!(formatter, "required manifest field is empty: {field}"),
+            Self::EmptyField(field) => {
+                write!(formatter, "required manifest field is empty: {field}")
+            }
             Self::EmptyStrides => formatter.write_str("KV strides must not be empty"),
-            Self::FieldTooLong => formatter.write_str("manifest field exceeds canonical length limit"),
+            Self::FieldTooLong => {
+                formatter.write_str("manifest field exceeds canonical length limit")
+            }
         }
     }
 }
@@ -117,17 +121,32 @@ impl CompatibilityManifest {
             ("runtime_abi", self.runtime_abi.as_str()),
             ("runtime_build", self.runtime_build.as_str()),
             ("model_fingerprint", self.model_fingerprint.as_str()),
-            ("model_config_fingerprint", self.model_config_fingerprint.as_str()),
+            (
+                "model_config_fingerprint",
+                self.model_config_fingerprint.as_str(),
+            ),
             ("tokenizer_fingerprint", self.tokenizer_fingerprint.as_str()),
             ("template_fingerprint", self.template_fingerprint.as_str()),
             ("execution_fingerprint", self.execution_fingerprint.as_str()),
-            ("layer_layout_fingerprint", self.layer_layout_fingerprint.as_str()),
+            (
+                "layer_layout_fingerprint",
+                self.layer_layout_fingerprint.as_str(),
+            ),
             ("kv_dtype", self.kv_dtype.as_str()),
             ("kv_layout", self.kv_layout.as_str()),
-            ("head_geometry_fingerprint", self.head_geometry_fingerprint.as_str()),
+            (
+                "head_geometry_fingerprint",
+                self.head_geometry_fingerprint.as_str(),
+            ),
             ("rope_fingerprint", self.rope_fingerprint.as_str()),
-            ("attention_semantics_fingerprint", self.attention_semantics_fingerprint.as_str()),
-            ("multimodal_fingerprint", self.multimodal_fingerprint.as_str()),
+            (
+                "attention_semantics_fingerprint",
+                self.attention_semantics_fingerprint.as_str(),
+            ),
+            (
+                "multimodal_fingerprint",
+                self.multimodal_fingerprint.as_str(),
+            ),
             ("backend_fingerprint", self.backend_fingerprint.as_str()),
             ("tenant_scope", self.tenant_scope.as_str()),
         ];
@@ -146,7 +165,8 @@ impl CompatibilityManifest {
         output.extend_from_slice(&self.parallelism.pipeline.to_le_bytes());
         output.extend_from_slice(&self.parallelism.data.to_le_bytes());
         output.extend_from_slice(&self.parallelism.rank.to_le_bytes());
-        let stride_count = u64::try_from(self.kv_strides.len()).map_err(|_| ManifestError::FieldTooLong)?;
+        let stride_count =
+            u64::try_from(self.kv_strides.len()).map_err(|_| ManifestError::FieldTooLong)?;
         output.extend_from_slice(&stride_count.to_le_bytes());
         for stride in &self.kv_strides {
             output.extend_from_slice(&stride.to_le_bytes());
@@ -246,14 +266,22 @@ mod tests {
             backend_fingerprint: "cpu-avx2".into(),
             tenant_scope: "tenant-a".into(),
             arena_generation: 7,
-            parallelism: Parallelism { tensor: 1, pipeline: 1, data: 2, rank: 0 },
+            parallelism: Parallelism {
+                tensor: 1,
+                pipeline: 1,
+                data: 2,
+                rank: 0,
+            },
         }
     }
 
     #[test]
     fn canonical_encoding_is_deterministic_and_sensitive_to_compatibility_fields() {
         let original = manifest();
-        assert_eq!(original.canonical_bytes(), original.clone().canonical_bytes());
+        assert_eq!(
+            original.canonical_bytes(),
+            original.clone().canonical_bytes()
+        );
         let mut changed = original.clone();
         changed.kv_dtype = "fp8".into();
         assert_ne!(original.canonical_bytes(), changed.canonical_bytes());
@@ -263,7 +291,10 @@ mod tests {
     fn missing_required_field_is_rejected() {
         let mut value = manifest();
         value.tenant_scope.clear();
-        assert_eq!(value.canonical_bytes(), Err(ManifestError::EmptyField("tenant_scope")));
+        assert_eq!(
+            value.canonical_bytes(),
+            Err(ManifestError::EmptyField("tenant_scope"))
+        );
     }
 
     #[test]
