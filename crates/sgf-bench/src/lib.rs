@@ -292,4 +292,61 @@ mod tests {
     fn rejects_inconsistent_attention_dimensions() {
         assert!(full_attention(&[1.0, 2.0], &[vec![1.0]], &[vec![1.0, 2.0]]).is_err());
     }
+
+    #[test]
+    fn full_attention_is_invariant_to_common_logit_offsets() {
+        let query = [1.0, 0.0];
+        let keys = vec![vec![-2.0, 0.5], vec![0.0, -0.5], vec![3.0, 1.0]];
+        let shifted = keys
+            .iter()
+            .map(|key| vec![key[0] + 11.0, key[1]])
+            .collect::<Vec<_>>();
+        let values = vec![vec![1.0, 4.0], vec![-2.0, 3.0], vec![5.0, -1.0]];
+
+        let original = full_attention(&query, &keys, &values).unwrap();
+        let translated = full_attention(&query, &shifted, &values).unwrap();
+
+        for (left, right) in original.iter().zip(translated) {
+            assert!((left - right).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn full_attention_is_invariant_to_joint_key_value_permutation() {
+        let query = [0.25, -0.75];
+        let keys = vec![vec![1.0, 0.0], vec![0.0, 2.0], vec![-1.0, 1.0]];
+        let values = vec![vec![2.0, 4.0], vec![-1.0, 3.0], vec![5.0, -2.0]];
+        let permutation = [2, 0, 1];
+        let permuted_keys = permutation.iter().map(|index| keys[*index].clone()).collect::<Vec<_>>();
+        let permuted_values = permutation.iter().map(|index| values[*index].clone()).collect::<Vec<_>>();
+
+        let original = full_attention(&query, &keys, &values).unwrap();
+        let permuted = full_attention(&query, &permuted_keys, &permuted_values).unwrap();
+
+        for (left, right) in original.iter().zip(permuted) {
+            assert!((left - right).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn full_attention_rejects_empty_and_non_finite_inputs() {
+        assert!(full_attention(&[1.0], &[], &[]).is_err());
+        assert!(full_attention(&[f32::NAN], &[vec![1.0]], &[vec![2.0]]).is_err());
+        assert!(full_attention(&[1.0], &[vec![1.0]], &[vec![f32::INFINITY]]).is_err());
+    }
+
+    #[test]
+    fn attention_error_rejects_non_finite_and_misaligned_outputs() {
+        assert!(attention_error(&[1.0], &[f32::NAN]).is_err());
+        assert!(attention_error(&[1.0], &[1.0, 2.0]).is_err());
+        assert!(attention_error(&[], &[]).is_err());
+    }
+
+    #[test]
+    fn evaluator_rejects_zero_capacity_and_empty_workload() {
+        use sgf_field::MergeWeights;
+
+        assert!(evaluate_field_attention(&[1.0], &[vec![1.0]], &[vec![2.0]], 0, MergeWeights::default()).is_err());
+        assert!(evaluate_field_attention(&[1.0], &[], &[], 1, MergeWeights::default()).is_err());
+    }
 }
