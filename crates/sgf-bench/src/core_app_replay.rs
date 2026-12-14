@@ -88,7 +88,6 @@ impl CoreAppReplay {
     }
 }
 
-
 /// Failure while validating CoRE events or forwarding prompts into APP.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -185,13 +184,15 @@ impl CoreAppEventAdapter {
                     });
                     prompt.push(identity);
                 }
-                let frontier = tiered.access_agentic_ordered(
-                    self.instance,
-                    session,
-                    *request_sequence,
-                    envelope.sequence,
-                    &prompt,
-                ).map_err(CoreAppEventError::App)?;
+                let frontier = tiered
+                    .access_agentic_ordered(
+                        self.instance,
+                        session,
+                        *request_sequence,
+                        envelope.sequence,
+                        &prompt,
+                    )
+                    .map_err(CoreAppEventError::App)?;
                 prefix_frontiers.push(frontier);
             }
         }
@@ -361,7 +362,9 @@ mod tests {
     fn event_adapter_rejects_non_monotonic_session_request_before_returning_metrics() {
         let mut trace = synthetic_transfer_trace();
         let duplicate_prompt = trace.events[2].event.clone();
-        trace.events.insert(10, EventEnvelope::new(11, 9, duplicate_prompt));
+        trace
+            .events
+            .insert(10, EventEnvelope::new(11, 9, duplicate_prompt));
         trace.events[11].sequence = 12;
 
         let result = CoreAppEventAdapter {
@@ -378,12 +381,13 @@ mod tests {
 
         assert!(matches!(
             result,
-            Err(CoreAppEventError::App(TieredAccessError::NonMonotonicRequest {
-                session: 1,
-                previous: 1,
-                observed: 1,
-            }))
+            Err(CoreAppEventError::App(
+                TieredAccessError::NonMonotonicRequest {
+                    session: 1,
+                    previous: 1,
+                    observed: 1,
+                }
+            ))
         ));
     }
-
 }
