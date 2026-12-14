@@ -185,6 +185,9 @@ impl AdaptivePrefixPortfolio {
                 *estimate += (observed - *estimate) / denominator;
                 *estimate = estimate.clamp(0.0, 1.0);
             }
+            for index in 1..state.retention.len() {
+                state.retention[index] = state.retention[index].min(state.retention[index - 1]);
+            }
             state.prompt = prompt.to_vec();
             state.last_request = request_index;
             state.last_time_ms = monotonic_ms;
@@ -208,6 +211,7 @@ impl AdaptivePrefixPortfolio {
     /// Marks an identity as shared when a second session reuses it.
     pub fn mark_shared(&mut self, identity: u64) {
         self.shared.insert(identity);
+        self.obsolete.retain(|block| block.identity != identity);
     }
 
     /// Returns obsolete suffix candidates, highest position first.
@@ -274,10 +278,20 @@ impl AdaptivePrefixPortfolio {
         let q = state.retention[bin].max(1.0 / (state.returns as f64 + 1.0));
         let request_age = now_request.saturating_sub(state.last_request) as f64;
         let seconds_age = now_ms.saturating_sub(state.last_time_ms) as f64 / 1000.0;
+        let request_moments = if state.returns_requests.count() == 0 {
+            self.global_requests
+        } else {
+            state.returns_requests
+        };
+        let wall_moments = if state.returns_ms.count() == 0 {
+            self.global_ms
+        } else {
+            state.returns_ms
+        };
         let score = match self.selected {
             ReturnModel::E1 => 1.0 + request_age,
-            ReturnModel::E0 => return_weight(state.returns_requests, request_age, 1.0),
-            ReturnModel::E2 => return_weight(state.returns_ms, seconds_age, 1e-3),
+            ReturnModel::E0 => return_weight(request_moments, request_age, 1.0),
+            ReturnModel::E2 => return_weight(wall_moments, seconds_age, 1e-3),
         };
         Some(score / q.max(f64::MIN_POSITIVE))
     }
