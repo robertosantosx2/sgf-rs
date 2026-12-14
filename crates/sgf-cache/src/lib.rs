@@ -1,3 +1,6 @@
+pub mod identity;
+pub use identity::{CompatibilityManifest, DigestProvider, ManifestError, Parallelism, chained_prefix_digest};
+
 //! Exact-KV identity, global residency directory and safe transfer transitions.
 #![forbid(unsafe_code)]
 
