@@ -240,5 +240,4 @@ mod tests {
         assert_eq!(metrics.active_transfers, 0);
         assert_eq!(metrics.active_pins, 0);
     }
-
 }
