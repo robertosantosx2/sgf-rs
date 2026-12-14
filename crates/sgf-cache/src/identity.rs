@@ -351,7 +351,6 @@ mod tests {
         assert_eq!(value.canonical_bytes(), Err(ManifestError::RankOutOfRange));
     }
 
-
     #[test]
     fn zero_physical_strides_and_arena_generation_are_rejected() {
         let mut value = manifest();
