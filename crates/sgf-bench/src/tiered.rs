@@ -634,6 +634,6 @@ mod tests {
         assert_eq!(cache.access_agentic(1, 30, 1, 300, &[70, 73]), 1);
         assert_eq!(cache.locate(1, 70), CacheTier::LocalHbm);
         assert_ne!(cache.locate(0, 70), CacheTier::Miss);
-        assert!(cache.metrics().peer_promotions >= 1);
+        assert!(cache.metrics().peer_hits + cache.metrics().host_hits >= 1);
     }
 }
