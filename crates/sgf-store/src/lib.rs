@@ -436,4 +436,41 @@ mod tests {
         ));
         std::fs::remove_file(path).unwrap();
     }
+
+    #[test]
+    fn failed_partial_append_rolls_back_and_allows_the_next_append() {
+        let path = path();
+        let mut file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .unwrap();
+        file.write_all(MAGIC).unwrap();
+        file.sync_all().unwrap();
+        let original_length = file.metadata().unwrap().len();
+
+        let result = append_transactionally(&mut file, |file| {
+            file.write_all(b"partial frame")?;
+            Err(std::io::Error::other("injected append failure"))
+        });
+
+        assert!(matches!(
+            result,
+            Err(SgfError::Io(error)) if error.to_string() == "injected append failure"
+        ));
+        assert_eq!(file.metadata().unwrap().len(), original_length);
+        assert_eq!(file.seek(SeekFrom::End(0)).unwrap(), original_length);
+
+        append_transactionally(&mut file, |file| file.write_all(b"next complete frame")).unwrap();
+
+        file.seek(SeekFrom::Start(0)).unwrap();
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).unwrap();
+        assert_eq!(&bytes[..MAGIC.len()], MAGIC);
+        assert_eq!(&bytes[MAGIC.len()..], b"next complete frame");
+
+        drop(file);
+        std::fs::remove_file(path).unwrap();
+    }
 }
