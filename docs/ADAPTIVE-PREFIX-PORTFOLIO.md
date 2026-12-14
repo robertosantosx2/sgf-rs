@@ -1,6 +1,8 @@
 # Adaptive Prefix Portfolio (APP) eviction specification
 
-**Status:** algorithm specification only. No APP policy is implemented in SGF-RS.
+**Status:** algorithm specification plus an initial pure-Rust APP policy in `sgf-recall::app`. The policy ranks candidates but does not own or evict KV tensors.
+
+The initial policy implements LCP rewrite detection, obsolete private suffix tracking, eight relative-position retention estimates, per-session/global request and wall-clock return moments, E0/E1/E2 reward selection, private-tail scoring, and obsolete-first arbitration between private candidates and a caller-supplied shared-group LRU candidate. The caller must report shared-block transitions and supply candidate state. Full shadow allocations, admission reservation, active pin exclusion and physical eviction remain unimplemented.
 
 ## Objective
 
