@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 sgf-core = { path = "../sgf-core" }
 sgf-field = { path = "../sgf-field" }
+sgf-recall = { path = "../sgf-recall" }
 
 [lints]
 workspace = true
