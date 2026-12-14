@@ -66,6 +66,7 @@ pub struct TieredMetrics {
 #[derive(Clone, Copy, Debug)]
 struct Resident {
     last_use: u64,
+    last_use_request: u64,
     session: u64,
     position: usize,
 }
@@ -197,6 +198,7 @@ impl TieredCache {
                         .and_then(|cache| cache.get_mut(block))
                     {
                         resident.last_use = self.clock;
+                        resident.last_use_request = request_index;
                     }
                 }
                 CacheTier::PeerHbm => {
@@ -211,13 +213,14 @@ impl TieredCache {
                             .and_then(|cache| cache.get_mut(block))
                     {
                         resident.last_use = self.clock;
+                        resident.last_use_request = request_index;
                     }
                     self.metrics.peer_promotions = self.metrics.peer_promotions.saturating_add(1);
                     self.metrics.abstract_cost = self
                         .metrics
                         .abstract_cost
                         .saturating_add(self.config.peer_cost);
-                    let _ = self.insert_local(instance, *block, session, position, use_app);
+                    let _ = self.insert_local(instance, *block, session, position, request_index, use_app);
                 }
                 CacheTier::Host => {
                     self.metrics.host_hits = self.metrics.host_hits.saturating_add(1);
@@ -258,6 +261,7 @@ impl TieredCache {
         block: u64,
         session: u64,
         position: usize,
+        request_index: u64,
         use_app: bool,
     ) -> bool {
         if self.config.local_capacity_blocks == 0 {
@@ -293,6 +297,7 @@ impl TieredCache {
                     resident.last_use,
                     resident.session,
                     resident.position,
+                    resident.last_use_request,
                     use_app,
                 ) {
                     if use_app {
@@ -308,6 +313,7 @@ impl TieredCache {
             block,
             Resident {
                 last_use: self.clock,
+                last_use_request: request_index,
                 session,
                 position,
             },
@@ -336,7 +342,7 @@ impl TieredCache {
                 .get(identity)
                 .is_some_and(|owners| owners.len() > 1);
             if is_shared {
-                let candidate = (resident.last_use, *identity, resident.last_use);
+                let candidate = (resident.last_use, *identity, resident.last_use_request);
                 if shared.is_none_or(|current| (candidate.0, candidate.1) < (current.0, current.1))
                 {
                     shared = Some(candidate);
@@ -381,6 +387,7 @@ impl TieredCache {
         last_use: u64,
         session: u64,
         position: usize,
+        last_use_request: u64,
         use_app: bool,
     ) -> bool {
         if self.config.host_capacity_blocks == 0 {
@@ -391,6 +398,7 @@ impl TieredCache {
                 block,
                 Resident {
                     last_use,
+                    last_use_request,
                     session,
                     position,
                 },
@@ -433,15 +441,15 @@ impl TieredCache {
                 .map(|(identity, _)| *identity);
         }
         let mut private = Vec::new();
-        let mut shared: Option<(u64, u64)> = None;
+        let mut shared: Option<(u64, u64, u64)> = None;
         for (identity, resident) in &self.host {
             let is_shared = self
                 .block_sessions
                 .get(identity)
                 .is_some_and(|owners| owners.len() > 1);
             if is_shared {
-                let candidate = (resident.last_use, *identity);
-                if shared.is_none_or(|current| candidate < current) {
+                let candidate = (resident.last_use, *identity, resident.last_use_request);
+                if shared.is_none_or(|current| (candidate.0, candidate.1) < (current.0, current.1)) {
                     shared = Some(candidate);
                 }
             } else {
@@ -455,7 +463,7 @@ impl TieredCache {
             }
         }
         let shared_candidate =
-            shared.map(|(last_use_request, identity)| EvictionCandidate::Shared {
+            shared.map(|(_, identity, last_use_request)| EvictionCandidate::Shared {
                 block: CachedBlock {
                     identity,
                     position: self
