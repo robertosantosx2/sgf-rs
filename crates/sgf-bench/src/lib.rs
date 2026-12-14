@@ -1,6 +1,7 @@
 //! Synthetic attention baselines and payload accounting helpers.
 #![forbid(unsafe_code)]
 
+pub mod core_replay;
 pub mod simulator;
 pub mod statistics;
 pub mod tiered;
