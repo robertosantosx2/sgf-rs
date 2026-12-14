@@ -150,13 +150,13 @@ impl CoreAppEventAdapter {
                     });
                     prompt.push(identity);
                 }
-                let frontier = tiered.access_agentic_ordered(
+                let frontier = tiered.access_agentic(
                     self.instance,
                     session,
                     *request_sequence,
                     envelope.sequence,
                     &prompt,
-                ).map_err(|_| EventReplayError::InvalidEnvelope(sgf_cache::EventError::InvalidIdentifier))?;
+                );
                 prefix_frontiers.push(frontier);
             }
         }
