@@ -34,7 +34,12 @@ impl DeterministicRng {
     }
 }
 
-fn workload(tokens: usize, dimension: usize, dispersion: f32, seed: u64) -> (Vec<f32>, Vec<Vec<f32>>, Vec<Vec<f32>>) {
+fn workload(
+    tokens: usize,
+    dimension: usize,
+    dispersion: f32,
+    seed: u64,
+) -> (Vec<f32>, Vec<Vec<f32>>, Vec<Vec<f32>>) {
     let mut rng = DeterministicRng::new(seed);
     let query = (0..dimension).map(|_| rng.next_signed()).collect();
     let mut keys = Vec::with_capacity(tokens);
@@ -71,7 +76,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("position_heavy", position_heavy),
     ];
 
-    println!("seed,tokens,dimension,slots,dispersion,weights,resident_slots,represented_tokens,compression_ratio,max_abs_error,mse");
+    println!(\n        "seed,tokens,dimension,slots,dispersion,weights,resident_slots,represented_tokens,compression_ratio,max_abs_error,mse"\n    );
     for tokens in token_counts {
         for dimension in dimensions {
             for dispersion in dispersions {
