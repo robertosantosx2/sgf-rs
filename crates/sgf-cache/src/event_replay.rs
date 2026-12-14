@@ -98,7 +98,7 @@ pub struct RuntimeEventProcessor {
     last_sequence: u64,
     directory: ResidencyDirectory,
     sessions: BTreeSet<String>,
-    transfers: BTreeMap<u64, TransferTxn>,
+    transfers: BTreeMap<u64, (LogicalBlockId, TransferTxn)>,
     pins: BTreeMap<(LogicalBlockId, ReplicaLocation), u32>,
     counters: EventReplayMetrics,
 }
@@ -145,27 +145,24 @@ impl RuntimeEventProcessor {
                 self.directory.register(*block, location.clone());
             }
             RuntimeEvent::PinAcquired { block, location } => {
+                let key = (*block, location.clone());
+                let next = self.pins.get(&key).copied().unwrap_or(0)
+                    .checked_add(1).ok_or(EventReplayError::UnknownPin)?;
                 if !self.directory.pin(*block, location.clone()) {
                     return Err(EventReplayError::UnknownReplica);
                 }
-                let count = self.pins.entry((*block, location.clone())).or_default();
-                let Some(next) = count.checked_add(1) else {
-                    return Err(EventReplayError::UnknownPin);
-                };
-                *count = next;
+                self.pins.insert(key, next);
             }
             RuntimeEvent::PinReleased { block, location } => {
+                let key = (*block, location.clone());
+                let count = self.pins.get(&key).copied().ok_or(EventReplayError::UnknownPin)?;
                 if !self.directory.unpin(block, location) {
                     return Err(EventReplayError::UnknownPin);
                 }
-                let key = (*block, location.clone());
-                if let Some(count) = self.pins.get_mut(&key) {
-                    *count -= 1;
-                    if *count == 0 {
-                        self.pins.remove(&key);
-                    }
+                if count == 1 {
+                    self.pins.remove(&key);
                 } else {
-                    return Err(EventReplayError::UnknownPin);
+                    self.pins.insert(key, count - 1);
                 }
             }
             RuntimeEvent::TransferStarted {
@@ -185,12 +182,13 @@ impl RuntimeEventProcessor {
                     || !self.pins.contains_key(&(*block, source.clone()))
                     || location_generation(source) != *generation
                     || location_generation(destination) != *generation
+                    || *generation != envelope.arena_generation
                 {
                     return Err(EventReplayError::TransferRejected);
                 }
                 self.transfers.insert(
                     *transfer_id,
-                    TransferTxn::begin(source.clone(), destination.clone(), *generation),
+                    (*block, TransferTxn::begin(source.clone(), destination.clone(), *generation)),
                 );
                 self.counters.transfers_started =
                     self.counters.transfers_started.saturating_add(1);
@@ -199,11 +197,11 @@ impl RuntimeEventProcessor {
                 transfer_id,
                 observed_generation,
             } => {
-                let transfer = self
+                let (block, transfer) = self
                     .transfers
                     .get_mut(transfer_id)
                     .ok_or(EventReplayError::UnknownTransfer)?;
-                if !transfer.commit(*observed_generation) {
+                if !transfer.commit_to_directory(*observed_generation, *block, &mut self.directory) {
                     return Err(EventReplayError::TransferRejected);
                 }
                 self.transfers.remove(transfer_id);
@@ -211,7 +209,7 @@ impl RuntimeEventProcessor {
                     self.counters.transfers_committed.saturating_add(1);
             }
             RuntimeEvent::TransferAborted { transfer_id } => {
-                let transfer = self
+                let (_, transfer) = self
                     .transfers
                     .get_mut(transfer_id)
                     .ok_or(EventReplayError::UnknownTransfer)?;
