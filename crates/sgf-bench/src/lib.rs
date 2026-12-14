@@ -2,8 +2,8 @@
 #![forbid(unsafe_code)]
 
 pub mod simulator;
-pub mod traces;
 pub mod tiered;
+pub mod traces;
 
 use sgf_core::{MemoryRecord, SgfError};
 use sgf_field::RecentWindow;
