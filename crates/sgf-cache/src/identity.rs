@@ -16,8 +16,12 @@ pub struct Parallelism {
     pub pipeline: u32,
     /// Data-parallel world size.
     pub data: u32,
-    /// Runtime-defined rank tuple.
-    pub rank: u32,
+    /// Rank within the tensor-parallel dimension.
+    pub tensor_rank: u32,
+    /// Rank within the pipeline-parallel dimension.
+    pub pipeline_rank: u32,
+    /// Rank within the data-parallel dimension.
+    pub data_rank: u32,
 }
 
 /// Required compatibility facts for exact KV reuse.
@@ -76,6 +80,10 @@ pub enum ManifestError {
     EmptyStrides,
     /// A field length cannot be represented by the canonical length prefix.
     FieldTooLong,
+    /// Block size or one parallelism world-size dimension is zero.
+    ZeroDimension,
+    /// A parallelism rank is outside its corresponding world-size dimension.
+    RankOutOfRange,
 }
 
 impl fmt::Display for ManifestError {
@@ -88,6 +96,8 @@ impl fmt::Display for ManifestError {
             Self::FieldTooLong => {
                 formatter.write_str("manifest field exceeds canonical length limit")
             }
+            Self::ZeroDimension => formatter.write_str("block size and parallelism dimensions must be non-zero"),
+            Self::RankOutOfRange => formatter.write_str("parallelism rank is outside its world-size dimension"),
         }
     }
 }
@@ -159,12 +169,27 @@ impl CompatibilityManifest {
         if self.kv_strides.is_empty() {
             return Err(ManifestError::EmptyStrides);
         }
+        if self.block_tokens == 0
+            || self.parallelism.tensor == 0
+            || self.parallelism.pipeline == 0
+            || self.parallelism.data == 0
+        {
+            return Err(ManifestError::ZeroDimension);
+        }
+        if self.parallelism.tensor_rank >= self.parallelism.tensor
+            || self.parallelism.pipeline_rank >= self.parallelism.pipeline
+            || self.parallelism.data_rank >= self.parallelism.data
+        {
+            return Err(ManifestError::RankOutOfRange);
+        }
         output.extend_from_slice(&self.block_tokens.to_le_bytes());
         output.extend_from_slice(&self.arena_generation.to_le_bytes());
         output.extend_from_slice(&self.parallelism.tensor.to_le_bytes());
         output.extend_from_slice(&self.parallelism.pipeline.to_le_bytes());
         output.extend_from_slice(&self.parallelism.data.to_le_bytes());
-        output.extend_from_slice(&self.parallelism.rank.to_le_bytes());
+        output.extend_from_slice(&self.parallelism.tensor_rank.to_le_bytes());
+        output.extend_from_slice(&self.parallelism.pipeline_rank.to_le_bytes());
+        output.extend_from_slice(&self.parallelism.data_rank.to_le_bytes());
         let stride_count =
             u64::try_from(self.kv_strides.len()).map_err(|_| ManifestError::FieldTooLong)?;
         output.extend_from_slice(&stride_count.to_le_bytes());
@@ -270,7 +295,9 @@ mod tests {
                 tensor: 1,
                 pipeline: 1,
                 data: 2,
-                rank: 0,
+                tensor_rank: 0,
+                pipeline_rank: 0,
+                data_rank: 0,
             },
         }
     }
@@ -295,6 +322,17 @@ mod tests {
             value.canonical_bytes(),
             Err(ManifestError::EmptyField("tenant_scope"))
         );
+    }
+
+    #[test]
+    fn zero_dimensions_and_out_of_range_ranks_are_rejected() {
+        let mut value = manifest();
+        value.block_tokens = 0;
+        assert_eq!(value.canonical_bytes(), Err(ManifestError::ZeroDimension));
+
+        let mut value = manifest();
+        value.parallelism.tensor_rank = value.parallelism.tensor;
+        assert_eq!(value.canonical_bytes(), Err(ManifestError::RankOutOfRange));
     }
 
     #[test]
