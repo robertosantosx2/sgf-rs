@@ -14,7 +14,7 @@ All contributions MUST follow [Beautiful Rust](https://github.com/morganlinton/B
 - `sgf-field`: bounded recent window and fixed-capacity vector semantic field.
 - `sgf-store`: append-only exact-source persistence with versioned framing and corruption checks.
 - `sgf-recall`: deterministic lexical recall baseline, configurable write policy, and an initial rewrite-aware APP victim-selection policy.
-- `sgf-cache`: exact-KV logical block identities, in-process replica directory, pin-aware reclamation and source-pinned transfer commit primitives.
+- `sgf-cache`: versioned canonical KV compatibility manifests, injected cryptographic digest interface, chained prefix identity, in-process replica directory, pin-aware reclamation and source-pinned transfer commit primitives.
 - `sgf-bench`: synthetic attention reference, single-pool and three-tier residency simulators, deterministic agentic trace generator and paired LRU/coordinated replay.
 - `sgf-cli`: command-line ingest and store inspection.
 
