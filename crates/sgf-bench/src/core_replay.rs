@@ -4,7 +4,7 @@
 //! The replay measures event ordering and directory invariants, not physical transfer cost.
 
 use sgf_cache::{
-    CompatibilityManifest, Digest, EVENT_PROTOCOL_VERSION, EventEnvelope, EventReplayError,
+    CompatibilityManifest, Digest, EventEnvelope, EventReplayError,
     EventReplayMetrics, LogicalBlockId, NamespaceDigest, Parallelism, ReplicaLocation,
     RuntimeEvent, RuntimeEventProcessor,
 };
