@@ -50,9 +50,7 @@ fn workload(
         let key = (0..dimension)
             .map(|_| cluster + dispersion * rng.next_signed())
             .collect();
-        let value = (0..dimension)
-            .map(|_| rng.next_signed())
-            .collect();
+        let value = (0..dimension).map(|_| rng.next_signed()).collect();
         keys.push(key);
         values.push(value);
     }
@@ -104,8 +102,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             config.slots,
                             config.weights,
                         )?;
-                        let compression_ratio =
-                            config.tokens as f64 / result.resident_slots as f64;
+                        let compression_ratio = config.tokens as f64 / result.resident_slots as f64;
                         println!(
                             "{seed},{},{},{},{:.6},{},{},{},{:.6},{:.9e},{:.9e}",
                             config.tokens,
