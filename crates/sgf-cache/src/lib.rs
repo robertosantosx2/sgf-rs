@@ -128,6 +128,14 @@ impl ResidencyDirectory {
     /// The caller must ensure that the candidate is inactive and unpinned.
     pub fn reclaim_duplicate_hbm(&mut self, id: &LogicalBlockId) -> Option<ReplicaLocation> {
         let entry = self.entries.get_mut(id)?;
+        let hbm_replicas = entry
+            .replicas
+            .iter()
+            .filter(|location| matches!(location, ReplicaLocation::InstanceHbm { .. }))
+            .count();
+        if hbm_replicas < 2 {
+            return None;
+        }
         let candidate = entry
             .replicas
             .iter()
@@ -136,9 +144,6 @@ impl ResidencyDirectory {
                     && !self.pins.contains_key(&(*id, (*location).clone()))
             })
             .cloned()?;
-        if entry.replicas.len() < 2 {
-            return None;
-        }
         entry.replicas.remove(&candidate);
         Some(candidate)
     }
@@ -355,6 +360,22 @@ mod tests {
         assert_eq!(directory.reclaim_duplicate_hbm(&key), None);
         assert!(directory.unpin(&key, &source));
         assert!(directory.remove_generation(&key, &source));
+    }
+
+    #[test]
+    fn single_hbm_copy_is_not_reclaimed_just_because_host_copy_exists() {
+        let mut directory = ResidencyDirectory::default();
+        let key = id(6);
+        directory.register(key, ReplicaLocation::InstanceHbm {
+            instance: 0,
+            allocation: 1,
+            generation: 1,
+        });
+        directory.register(key, ReplicaLocation::Host {
+            object: 2,
+            generation: 2,
+        });
+        assert_eq!(directory.reclaim_duplicate_hbm(&key), None);
     }
 
     #[test]
