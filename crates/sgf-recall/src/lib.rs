@@ -22,7 +22,10 @@ pub fn lexical_score(query: &str, record: &MemoryRecord) -> RecallHit {
         .split_whitespace()
         .map(str::to_lowercase)
         .collect::<BTreeSet<_>>();
-    let score = terms.iter().filter(|term| text.contains(term.as_str())).count();
+    let score = terms
+        .iter()
+        .filter(|term| text.contains(term.as_str()))
+        .count();
     RecallHit {
         record_id: record.id,
         score,
@@ -201,7 +204,6 @@ mod tests {
         let item = record(9, "Rust memory field");
         assert_eq!(lexical_score("RUST field", &item).score, 2);
     }
-
 
     #[test]
     fn repeated_query_terms_are_counted_once() {
