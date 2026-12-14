@@ -586,4 +586,64 @@ mod tests {
         let reachable = [id(1), id(3)].into_iter().collect();
         assert_eq!(reachable_frontier(&request, &reachable), 1);
     }
+
+    #[test]
+    fn aborted_transfer_never_publishes_destination_and_keeps_source_authoritative() {
+        let key = id(21);
+        let source = ReplicaLocation::Host {
+            object: 21,
+            generation: 3,
+        };
+        let destination = ReplicaLocation::InstanceHbm {
+            instance: 2,
+            allocation: 21,
+            generation: 4,
+        };
+        let mut directory = ResidencyDirectory::default();
+        directory.register(key, source.clone());
+        assert!(directory.pin(key, source.clone()));
+
+        let mut transfer = TransferTxn::begin(source.clone(), destination.clone(), 4);
+        assert!(transfer.abort());
+
+        assert_eq!(transfer.phase(), TransferPhase::Aborted);
+        let entry = directory.get(&key).expect("source remains registered");
+        assert_eq!(
+            entry.replicas().cloned().collect::<Vec<_>>(),
+            vec![source.clone()]
+        );
+        assert!(!entry.replicas().any(|replica| replica == &destination));
+        assert!(!directory.evict_unpinned_replica(&key, &source));
+        assert!(directory.unpin(&key, &source));
+        assert!(directory.evict_unpinned_replica(&key, &source));
+    }
+
+    #[test]
+    fn stale_transfer_commit_does_not_publish_destination_or_release_source_pin() {
+        let key = id(22);
+        let source = ReplicaLocation::Host {
+            object: 22,
+            generation: 5,
+        };
+        let destination = ReplicaLocation::InstanceHbm {
+            instance: 1,
+            allocation: 22,
+            generation: 6,
+        };
+        let mut directory = ResidencyDirectory::default();
+        directory.register(key, source.clone());
+        assert!(directory.pin(key, source.clone()));
+
+        let mut transfer = TransferTxn::begin(source.clone(), destination.clone(), 6);
+        assert!(!transfer.commit_to_directory(5, key, &mut directory));
+
+        assert_eq!(transfer.phase(), TransferPhase::InFlight);
+        let entry = directory.get(&key).expect("source remains registered");
+        assert_eq!(
+            entry.replicas().cloned().collect::<Vec<_>>(),
+            vec![source.clone()]
+        );
+        assert!(!entry.replicas().any(|replica| replica == &destination));
+        assert!(!directory.evict_unpinned_replica(&key, &source));
+    }
 }
