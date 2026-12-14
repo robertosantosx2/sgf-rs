@@ -81,6 +81,7 @@ pub fn generate_agentic_trace(seed: u64, config: SyntheticTraceConfig) -> Synthe
     let mut prompts = vec![Vec::<u64>::new(); config.sessions as usize];
     let mut requests = Vec::new();
     let mut sequence = 0_u64;
+    let mut next_identity = u64::from(config.shared_prefix_blocks).saturating_add(1);
     let shared = (1..=config.shared_prefix_blocks as u64).collect::<Vec<_>>();
 
     for turn in 0..config.requests_per_session {
@@ -113,11 +114,8 @@ pub fn generate_agentic_trace(seed: u64, config: SyntheticTraceConfig) -> Synthe
                 prompt.pop();
             }
             while prompt.len() < config.shared_prefix_blocks as usize + target_suffix {
-                let identity = (u64::from(session) + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)
-                    ^ (u64::from(turn) + 1).rotate_left(17)
-                    ^ (prompt.len() as u64).rotate_left(31)
-                    ^ rng.next();
-                prompt.push(identity.max(config.shared_prefix_blocks as u64 + 1));
+                prompt.push(next_identity);
+                next_identity = next_identity.saturating_add(1);
             }
             prompts[index] = prompt.clone();
             sequence = sequence.saturating_add(1);
