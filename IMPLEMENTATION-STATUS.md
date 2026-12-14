@@ -74,8 +74,8 @@ Model K/V adapter, RoPE integration, real-model attention equivalence, hardware 
 - Write-gate signals are caller-supplied and do not provide privacy classification.
 - No K/V extraction, exact causal KV restoration, GPU kernel or model adapter exists.
 - CoRE directory consistency is modeled only in-process; no distributed leases, fencing service, sharded owner protocol, durable metadata or restart reconciliation exists. The transfer model is single-threaded and caller-managed.
-- `sgf-cache` accepts caller-provided digest values; it does not canonicalize compatibility manifests or compute cryptographic prefix hashes.
-- APP is an initial policy component: callers must report shared-block transitions and provide current private/shared candidates. Full shadow cache allocations, admission reservation, serving-layer block ownership, active-pin exclusion and physical eviction are not implemented.
+- `sgf-cache::identity` now provides a versioned canonical compatibility manifest and domain-separated chained-prefix serialization. It delegates the 256-bit digest operation to an injected provider; no concrete cryptographic algorithm is bundled or independently audited.
+- APP is an initial policy component: callers must report shared-block transitions and provide current private/shared candidates. `forget_unresident` retires APP bookkeeping only after confirmed logical eviction; it does not manage full shadow cache allocations, admission reservation, serving-layer block ownership, active-pin exclusion or physical eviction.
 - The single-pool simulator uses abstract block identities and capacities. The separate tiered simulator uses abstract caller-supplied cost units; neither models network topology, directory RPC, concurrency, in-flight transfer overlap, bytes-per-block, or measured latency.
 - The synthetic trace generator is not a real trace importer. Its paired replay currently compares only per-instance LRU and the coordinated single-pool policy; it does not yet replay APP or the tiered simulator as one combined experiment.
 
@@ -85,6 +85,9 @@ Model K/V adapter, RoPE integration, real-model attention equivalence, hardware 
 - [PR #33 — APP obsolete-first private/shared victim selection](https://github.com/robertosantosx2/sgf-rs/pull/33).
 - [PR #34 — local/peer/host tiered simulator](https://github.com/robertosantosx2/sgf-rs/pull/34).
 - [PR #36 — reproducible interleaved synthetic agentic traces](https://github.com/robertosantosx2/sgf-rs/pull/36).
+- [PR #45 — versioned canonical compatibility manifests](https://github.com/robertosantosx2/sgf-rs/pull/45), merged after full CI passed.
+- [PR #46 — align benchmark runtime targets](https://github.com/robertosantosx2/sgf-rs/pull/46).
+- [PR #47 — APP bookkeeping retirement after confirmed logical eviction](https://github.com/robertosantosx2/sgf-rs/pull/47).
 
 All four PR heads passed the full GitHub Actions validation pipeline. Their post-merge main runs are tracked separately; no MSI/model/GPU validation was performed for this batch.
 
