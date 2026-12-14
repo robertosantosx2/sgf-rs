@@ -1,0 +1,48 @@
+# SGF-RS — Semantic Gravity Fields in Rust
+
+Independent, clean-room research implementation exploring bounded resident semantic memory, exact-source orbital persistence, and selective recall for long-context language-model runtimes.
+
+**Status:** experimental Phase 1 implementation. This is not a production inference engine, not a drop-in KV-cache replacement, and not a reproduction of the unpublished parts of the Semantic Gravity Fields paper.
+
+## Scope
+
+This repository contains an independent Rust workspace and its research record. It does not copy or vendor code from third-party SGF implementations.
+
+- `sgf-core`: validated domain types, ranges, provenance and fidelity labels.
+- `sgf-field`: bounded recent window and fixed-capacity vector semantic field.
+- `sgf-store`: append-only exact-source persistence with versioned framing and corruption checks.
+- `sgf-recall`: deterministic lexical recall baseline and configurable write policy.
+- `sgf-bench`: synthetic full-attention reference and approximation-error metrics.
+- `sgf-cli`: command-line ingest and store inspection.
+
+See [Architecture](docs/ARCHITECTURE.md), [Algorithm](docs/ALGORITHM.md), [Implementation status](IMPLEMENTATION-STATUS.md), and the [research review](research/ALGORITHM-REVIEW.md).
+
+## Build and test
+
+Rust toolchain: 1.96.1 (declared MSRV: 1.91). From the repository root:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace --locked
+cargo build --workspace --release --locked
+bash -n scripts/msi_validate.sh
+```
+
+The workspace has no third-party Rust dependencies and forbids unsafe code.
+
+## Evidence boundary
+
+The prototype's centroid attention is exact only in the special case where all keys represented by a well are identical. Heterogeneous-key centroid attention is approximate. The merge weights are independent engineering hypotheses, not paper parameters. Recall is lexical, not semantic; write-gate signals are supplied by the caller and do not constitute a privacy classifier.
+
+Not implemented: model K/V extraction, RoPE frame mapping, per-layer/per-head layout, GQA/MQA/hybrid-attention adapters, exact causal KV restoration, GPU kernels, model-level long-context benchmarks, or TensorFold integration.
+
+The paper's reported results are external claims and have not been independently reproduced here. The reported resident SGF state must not be confused with total model/process memory. Patent/IP review remains necessary; no patent clearance is implied.
+
+## Storage and privacy
+
+The orbital store currently uses FNV-1a for accidental-corruption detection, not cryptographic authenticity. It has no encryption, deletion, compaction, index, concurrent-writer protocol, or crash-tail repair. Do not store sensitive data in this experimental format.
+
+## License
+
+This project is distributed under the GNU Affero General Public License v3.0 (AGPL-3.0-only); see [LICENSE](LICENSE). Third-party works, if introduced later, retain their own licenses and notices. No third-party implementation is being relicensed by this repository.
