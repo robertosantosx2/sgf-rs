@@ -395,7 +395,7 @@ mod tests {
             .apply(&event(
                 1,
                 RuntimeEvent::RuntimeStarted {
-                    manifest: manifest(),
+                    manifest: Box::new(manifest()),
                 },
             ))
             .unwrap();
