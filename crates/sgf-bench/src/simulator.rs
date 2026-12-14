@@ -154,7 +154,10 @@ mod tests {
             request(3, 0, 1, &[6, 7]),
             request(4, 1, 2, &[8, 9]),
         ];
-        for policy in [ResidencyPolicy::PerInstanceLru, ResidencyPolicy::CoordinatedGlobal] {
+        for policy in [
+            ResidencyPolicy::PerInstanceLru,
+            ResidencyPolicy::CoordinatedGlobal,
+        ] {
             let metrics = replay_trace(&trace, 3, 2, policy);
             assert!(metrics.peak_resident_blocks <= 6);
             assert!(metrics.final_resident_blocks <= 6);
@@ -169,7 +172,12 @@ mod tests {
             request(3, 0, 1, &[1, 3]),
             request(4, 1, 2, &[4, 5]),
         ];
-        let shuffled = [ordered[2].clone(), ordered[0].clone(), ordered[3].clone(), ordered[1].clone()];
+        let shuffled = [
+            ordered[2].clone(),
+            ordered[0].clone(),
+            ordered[3].clone(),
+            ordered[1].clone(),
+        ];
         for policy in [ResidencyPolicy::PerInstanceLru, ResidencyPolicy::CoordinatedGlobal] {
             assert_eq!(
                 replay_trace(&ordered, 3, 2, policy),
