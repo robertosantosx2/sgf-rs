@@ -248,16 +248,26 @@ mod tests {
             processor.apply(event).unwrap();
         }
 
-        let (block, source, destination, generation) = match &trace.events[5].event {
-            RuntimeEvent::TransferStarted { block, source, destination, generation, .. } =>
-                (*block, source.clone(), destination.clone(), *generation),
-            _ => unreachable!(),
-        };
-        processor.apply(&EventEnvelope::new(
-            6,
+        let RuntimeEvent::TransferStarted {
+            block,
+            source,
+            destination,
             generation,
-            RuntimeEvent::ReplicaPublished { block, location: destination.clone() },
-        )).unwrap();
+            ..
+        } = trace.events[5].event.clone()
+        else {
+            unreachable!()
+        };
+        processor
+            .apply(&EventEnvelope::new(
+                6,
+                generation,
+                RuntimeEvent::ReplicaPublished {
+                    block,
+                    location: destination.clone(),
+                },
+            ))
+            .unwrap();
         assert_eq!(
             processor.apply(&EventEnvelope::new(
                 7,
@@ -274,5 +284,4 @@ mod tests {
         );
         assert_eq!(processor.metrics().transfers_started, 0);
     }
-
 }
