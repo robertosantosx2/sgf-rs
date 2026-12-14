@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sgf_recall::app::{AdaptivePrefixPortfolio, CachedBlock, EvictionCandidate};
 
-
 /// Failure returned when a strict APP request is not monotonic within its session.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TieredAccessError {
@@ -23,7 +22,11 @@ pub enum TieredAccessError {
 impl std::fmt::Display for TieredAccessError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NonMonotonicRequest { session, previous, observed } => write!(
+            Self::NonMonotonicRequest {
+                session,
+                previous,
+                observed,
+            } => write!(
                 formatter,
                 "APP request {observed} for session {session} is not after {previous}"
             ),
@@ -192,7 +195,6 @@ impl TieredCache {
     ) -> usize {
         self.access_internal(instance, session, request_index, monotonic_ms, prompt, true)
     }
-
 
     /// Replays an APP request only when its per-session request index is strictly increasing.
     ///
@@ -726,5 +728,4 @@ mod tests {
         assert_eq!(cache.locate(0, 9), CacheTier::Miss);
         assert_eq!(cache.access_agentic_ordered(0, 77, 5, 400, &[1, 3]), Ok(1));
     }
-
 }
