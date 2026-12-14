@@ -6,8 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    EventEnvelope, EventError, LogicalBlockId, ReplicaLocation, ResidencyDirectory,
-    RuntimeEvent, TransferTxn,
+    EventEnvelope, EventError, LogicalBlockId, ReplicaLocation, ResidencyDirectory, RuntimeEvent,
+    TransferTxn,
 };
 
 /// Errors returned while replaying an engine event stream.
@@ -44,8 +44,12 @@ pub enum EventReplayError {
 impl std::fmt::Display for EventReplayError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let message = match self {
-            Self::InvalidEnvelope(error) => return write!(formatter, "invalid event envelope: {error}"),
-            Self::InvalidManifest => "runtime manifest is invalid or has a different arena generation",
+            Self::InvalidEnvelope(error) => {
+                return write!(formatter, "invalid event envelope: {error}");
+            }
+            Self::InvalidManifest => {
+                "runtime manifest is invalid or has a different arena generation"
+            }
             Self::RuntimeAlreadyStarted => "runtime is already started",
             Self::UnknownSession => "event references an unknown session",
             Self::DuplicateSession => "session identifier is already open",
@@ -54,9 +58,13 @@ impl std::fmt::Display for EventReplayError {
             Self::PinnedReplica => "pinned replica cannot be selected for eviction",
             Self::DuplicateTransfer => "transfer identifier is already active",
             Self::UnknownTransfer => "transfer identifier is not active",
-            Self::TransferRejected => "transfer violates the source-pinned generation-fenced contract",
+            Self::TransferRejected => {
+                "transfer violates the source-pinned generation-fenced contract"
+            }
             Self::EvictionRejected => "engine-confirmed eviction could not remove the replica",
-            Self::RuntimeBusy => "runtime cannot stop while sessions, pins, or transfers remain active",
+            Self::RuntimeBusy => {
+                "runtime cannot stop while sessions, pins, or transfers remain active"
+            }
         };
         formatter.write_str(message)
     }
@@ -146,8 +154,13 @@ impl RuntimeEventProcessor {
             }
             RuntimeEvent::PinAcquired { block, location } => {
                 let key = (*block, location.clone());
-                let next = self.pins.get(&key).copied().unwrap_or(0)
-                    .checked_add(1).ok_or(EventReplayError::UnknownPin)?;
+                let next = self
+                    .pins
+                    .get(&key)
+                    .copied()
+                    .unwrap_or(0)
+                    .checked_add(1)
+                    .ok_or(EventReplayError::UnknownPin)?;
                 if !self.directory.pin(*block, location.clone()) {
                     return Err(EventReplayError::UnknownReplica);
                 }
@@ -155,7 +168,11 @@ impl RuntimeEventProcessor {
             }
             RuntimeEvent::PinReleased { block, location } => {
                 let key = (*block, location.clone());
-                let count = self.pins.get(&key).copied().ok_or(EventReplayError::UnknownPin)?;
+                let count = self
+                    .pins
+                    .get(&key)
+                    .copied()
+                    .ok_or(EventReplayError::UnknownPin)?;
                 if !self.directory.unpin(block, location) {
                     return Err(EventReplayError::UnknownPin);
                 }
@@ -175,9 +192,10 @@ impl RuntimeEventProcessor {
                 if self.transfers.contains_key(transfer_id) {
                     return Err(EventReplayError::DuplicateTransfer);
                 }
-                let source_is_registered = self.directory.get(block).is_some_and(|entry| {
-                    entry.replicas().any(|replica| replica == source)
-                });
+                let source_is_registered = self
+                    .directory
+                    .get(block)
+                    .is_some_and(|entry| entry.replicas().any(|replica| replica == source));
                 if !source_is_registered
                     || !self.pins.contains_key(&(*block, source.clone()))
                     || location_generation(source) != *generation
@@ -188,10 +206,12 @@ impl RuntimeEventProcessor {
                 }
                 self.transfers.insert(
                     *transfer_id,
-                    (*block, TransferTxn::begin(source.clone(), destination.clone(), *generation)),
+                    (
+                        *block,
+                        TransferTxn::begin(source.clone(), destination.clone(), *generation),
+                    ),
                 );
-                self.counters.transfers_started =
-                    self.counters.transfers_started.saturating_add(1);
+                self.counters.transfers_started = self.counters.transfers_started.saturating_add(1);
             }
             RuntimeEvent::TransferCommitted {
                 transfer_id,
@@ -201,7 +221,8 @@ impl RuntimeEventProcessor {
                     .transfers
                     .get_mut(transfer_id)
                     .ok_or(EventReplayError::UnknownTransfer)?;
-                if !transfer.commit_to_directory(*observed_generation, *block, &mut self.directory) {
+                if !transfer.commit_to_directory(*observed_generation, *block, &mut self.directory)
+                {
                     return Err(EventReplayError::TransferRejected);
                 }
                 self.transfers.remove(transfer_id);
@@ -217,13 +238,13 @@ impl RuntimeEventProcessor {
                     return Err(EventReplayError::TransferRejected);
                 }
                 self.transfers.remove(transfer_id);
-                self.counters.transfers_aborted =
-                    self.counters.transfers_aborted.saturating_add(1);
+                self.counters.transfers_aborted = self.counters.transfers_aborted.saturating_add(1);
             }
             RuntimeEvent::EvictionProposed { block, location } => {
-                let registered = self.directory.get(block).is_some_and(|entry| {
-                    entry.replicas().any(|replica| replica == location)
-                });
+                let registered = self
+                    .directory
+                    .get(block)
+                    .is_some_and(|entry| entry.replicas().any(|replica| replica == location));
                 if !registered {
                     return Err(EventReplayError::UnknownReplica);
                 }
@@ -246,9 +267,7 @@ impl RuntimeEventProcessor {
                 }
             }
             RuntimeEvent::RuntimeStopped => {
-                if !self.sessions.is_empty()
-                    || !self.transfers.is_empty()
-                    || !self.pins.is_empty()
+                if !self.sessions.is_empty() || !self.transfers.is_empty() || !self.pins.is_empty()
                 {
                     return Err(EventReplayError::RuntimeBusy);
                 }
@@ -282,20 +301,16 @@ impl RuntimeEventProcessor {
     /// Returns whether a logical block currently has a registered physical replica.
     #[must_use]
     pub fn contains_replica(&self, block: &LogicalBlockId, location: &ReplicaLocation) -> bool {
-        self.directory.get(block).is_some_and(|entry| {
-            entry.replicas().any(|replica| replica == location)
-        })
+        self.directory
+            .get(block)
+            .is_some_and(|entry| entry.replicas().any(|replica| replica == location))
     }
 
     fn refresh_live_metrics(&mut self) {
         self.counters.logical_blocks = self.directory.logical_blocks();
         self.counters.active_sessions = self.sessions.len();
         self.counters.active_transfers = self.transfers.len();
-        self.counters.active_pins = self
-            .pins
-            .values()
-            .map(|count| u64::from(*count))
-            .sum();
+        self.counters.active_pins = self.pins.values().map(|count| u64::from(*count)).sum();
     }
 }
 
@@ -334,8 +349,12 @@ mod tests {
             tenant_scope: "tenant-a".into(),
             arena_generation: 9,
             parallelism: Parallelism {
-                tensor: 1, pipeline: 1, data: 1,
-                tensor_rank: 0, pipeline_rank: 0, data_rank: 0,
+                tensor: 1,
+                pipeline: 1,
+                data: 1,
+                tensor_rank: 0,
+                pipeline_rank: 0,
+                data_rank: 0,
             },
         }
     }
@@ -348,11 +367,18 @@ mod tests {
     }
 
     fn host(generation: u64) -> ReplicaLocation {
-        ReplicaLocation::Host { object: 7, generation }
+        ReplicaLocation::Host {
+            object: 7,
+            generation,
+        }
     }
 
     fn hbm(generation: u64) -> ReplicaLocation {
-        ReplicaLocation::InstanceHbm { instance: 0, allocation: 8, generation }
+        ReplicaLocation::InstanceHbm {
+            instance: 0,
+            allocation: 8,
+            generation,
+        }
     }
 
     fn event(sequence: u64, event: RuntimeEvent) -> EventEnvelope {
@@ -365,7 +391,14 @@ mod tests {
     }
 
     fn started(processor: &mut RuntimeEventProcessor) {
-        processor.apply(&event(1, RuntimeEvent::RuntimeStarted { manifest: manifest() })).unwrap();
+        processor
+            .apply(&event(
+                1,
+                RuntimeEvent::RuntimeStarted {
+                    manifest: manifest(),
+                },
+            ))
+            .unwrap();
     }
 
     #[test]
@@ -376,31 +409,75 @@ mod tests {
         let source = host(9);
         let destination = hbm(9);
 
-        processor.apply(&event(2, RuntimeEvent::ReplicaPublished {
-            block: id, location: source.clone(),
-        })).unwrap();
-        processor.apply(&event(3, RuntimeEvent::PinAcquired {
-            block: id, location: source.clone(),
-        })).unwrap();
-        processor.apply(&event(4, RuntimeEvent::TransferStarted {
-            transfer_id: 1, block: id, source: source.clone(),
-            destination: destination.clone(), generation: 9,
-        })).unwrap();
-        processor.apply(&event(5, RuntimeEvent::TransferCommitted {
-            transfer_id: 1, observed_generation: 9,
-        })).unwrap();
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: source.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                3,
+                RuntimeEvent::PinAcquired {
+                    block: id,
+                    location: source.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                4,
+                RuntimeEvent::TransferStarted {
+                    transfer_id: 1,
+                    block: id,
+                    source: source.clone(),
+                    destination: destination.clone(),
+                    generation: 9,
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                5,
+                RuntimeEvent::TransferCommitted {
+                    transfer_id: 1,
+                    observed_generation: 9,
+                },
+            ))
+            .unwrap();
 
         assert!(processor.contains_replica(&id, &source));
         assert!(processor.contains_replica(&id, &destination));
-        processor.apply(&event(6, RuntimeEvent::PinReleased {
-            block: id, location: source.clone(),
-        })).unwrap();
-        processor.apply(&event(7, RuntimeEvent::EvictionProposed {
-            block: id, location: source.clone(),
-        })).unwrap();
-        processor.apply(&event(8, RuntimeEvent::EvictionCommitted {
-            block: id, location: source.clone(),
-        })).unwrap();
+        processor
+            .apply(&event(
+                6,
+                RuntimeEvent::PinReleased {
+                    block: id,
+                    location: source.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                7,
+                RuntimeEvent::EvictionProposed {
+                    block: id,
+                    location: source.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                8,
+                RuntimeEvent::EvictionCommitted {
+                    block: id,
+                    location: source.clone(),
+                },
+            ))
+            .unwrap();
 
         assert!(!processor.contains_replica(&id, &source));
         assert!(processor.contains_replica(&id, &destination));
@@ -417,17 +494,39 @@ mod tests {
         let id = block();
         let source = host(9);
         let destination = hbm(9);
-        processor.apply(&event(2, RuntimeEvent::ReplicaPublished {
-            block: id, location: source.clone(),
-        })).unwrap();
-        processor.apply(&event(3, RuntimeEvent::PinAcquired {
-            block: id, location: source.clone(),
-        })).unwrap();
-        processor.apply(&event(4, RuntimeEvent::TransferStarted {
-            transfer_id: 2, block: id, source: source.clone(),
-            destination: destination.clone(), generation: 9,
-        })).unwrap();
-        processor.apply(&event(5, RuntimeEvent::TransferAborted { transfer_id: 2 })).unwrap();
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: source.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                3,
+                RuntimeEvent::PinAcquired {
+                    block: id,
+                    location: source.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                4,
+                RuntimeEvent::TransferStarted {
+                    transfer_id: 2,
+                    block: id,
+                    source: source.clone(),
+                    destination: destination.clone(),
+                    generation: 9,
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(5, RuntimeEvent::TransferAborted { transfer_id: 2 }))
+            .unwrap();
 
         assert!(processor.contains_replica(&id, &source));
         assert!(!processor.contains_replica(&id, &destination));
@@ -440,13 +539,19 @@ mod tests {
         started(&mut processor);
         let id = block();
         let location = host(9);
-        let publish = event(2, RuntimeEvent::ReplicaPublished {
-            block: id, location: location.clone(),
-        });
+        let publish = event(
+            2,
+            RuntimeEvent::ReplicaPublished {
+                block: id,
+                location: location.clone(),
+            },
+        );
         processor.apply(&publish).unwrap();
         assert_eq!(
             processor.apply(&publish),
-            Err(EventReplayError::InvalidEnvelope(EventError::NonMonotonicSequence))
+            Err(EventReplayError::InvalidEnvelope(
+                EventError::NonMonotonicSequence
+            ))
         );
         assert!(processor.contains_replica(&id, &location));
         assert_eq!(processor.metrics().events, 2);
@@ -458,16 +563,32 @@ mod tests {
         started(&mut processor);
         let id = block();
         let location = host(9);
-        processor.apply(&event(2, RuntimeEvent::ReplicaPublished {
-            block: id, location: location.clone(),
-        })).unwrap();
-        processor.apply(&event(3, RuntimeEvent::PinAcquired {
-            block: id, location: location.clone(),
-        })).unwrap();
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                3,
+                RuntimeEvent::PinAcquired {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
         assert_eq!(
-            processor.apply(&event(4, RuntimeEvent::EvictionProposed {
-                block: id, location: location.clone(),
-            })),
+            processor.apply(&event(
+                4,
+                RuntimeEvent::EvictionProposed {
+                    block: id,
+                    location: location.clone(),
+                }
+            )),
             Err(EventReplayError::PinnedReplica)
         );
         assert!(processor.contains_replica(&id, &location));
@@ -480,12 +601,24 @@ mod tests {
         started(&mut processor);
         let id = block();
         let location = host(9);
-        processor.apply(&event(2, RuntimeEvent::ReplicaPublished {
-            block: id, location: location.clone(),
-        })).unwrap();
-        processor.apply(&event(3, RuntimeEvent::PinAcquired {
-            block: id, location: location.clone(),
-        })).unwrap();
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                3,
+                RuntimeEvent::PinAcquired {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
         assert_eq!(
             processor.apply(&event(4, RuntimeEvent::RuntimeStopped)),
             Err(EventReplayError::RuntimeBusy)
