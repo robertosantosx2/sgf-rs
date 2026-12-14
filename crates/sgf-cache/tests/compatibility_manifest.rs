@@ -36,7 +36,10 @@ fn manifest() -> CompatibilityManifest {
 #[test]
 fn canonical_manifest_encoding_is_deterministic() {
     let value = manifest();
-    assert_eq!(value.canonical_bytes().unwrap(), value.canonical_bytes().unwrap());
+    assert_eq!(
+        value.canonical_bytes().unwrap(),
+        value.canonical_bytes().unwrap()
+    );
 }
 
 #[test]
