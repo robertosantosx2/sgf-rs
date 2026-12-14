@@ -199,9 +199,15 @@ impl TransferTxn {
             ReplicaLocation::InstanceHbm { generation, .. }
             | ReplicaLocation::Host { generation, .. } => generation,
         };
+        let source_is_pinned = directory
+            .entries
+            .get(&id)
+            .is_some_and(|entry| entry.replicas.contains(&self.source))
+            && directory.pins.contains_key(&(id, self.source.clone()));
         if self.phase != TransferPhase::InFlight
             || observed_generation != self.generation
             || destination_generation != self.generation
+            || !source_is_pinned
         {
             return false;
         }
@@ -394,6 +400,8 @@ mod tests {
         directory.register(key, source.clone());
         let mut transfer = TransferTxn::begin(source.clone(), destination.clone(), 3);
         assert!(!transfer.commit_to_directory(2, key, &mut directory));
+        assert!(!transfer.commit_to_directory(3, key, &mut directory));
+        assert!(directory.pin(key, source.clone()));
         assert!(transfer.commit_to_directory(3, key, &mut directory));
         assert!(
             directory
