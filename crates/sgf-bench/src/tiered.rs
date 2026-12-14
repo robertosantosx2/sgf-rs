@@ -217,16 +217,16 @@ impl TieredCache {
         if self.config.host_capacity_blocks == 0 {
             return;
         }
-        if !self.host.contains_key(&block) && self.host.len() >= self.config.host_capacity_blocks {
-            if let Some(victim) = self
+        if !self.host.contains_key(&block)
+            && self.host.len() >= self.config.host_capacity_blocks
+            && let Some(victim) = self
                 .host
                 .iter()
                 .min_by_key(|(identity, resident)| (resident.last_use, **identity))
                 .map(|(identity, _)| *identity)
-            {
-                self.host.remove(&victim);
-                self.metrics.host_evictions = self.metrics.host_evictions.saturating_add(1);
-            }
+        {
+            self.host.remove(&victim);
+            self.metrics.host_evictions = self.metrics.host_evictions.saturating_add(1);
         }
         self.host.insert(block, Resident { last_use });
     }
