@@ -53,7 +53,7 @@ w_k\operatorname{MSE}(K_A,K_B)
 +w_p\frac{|p_A-p_B|}{1+\max(p_A,p_B)}
 \]
 
-The weights are explicit configuration, defaulting to key distance 1.0, value distance 0.25, dispersion 0.5 and relative position gap 0.05. These are engineering starting values, not paper parameters or tuned model values. The quadratic pair search is acceptable only for a small fixed number of wells; a priority queue or approximate neighbor structure would need separate measurement if capacity grows.
+The weights are explicit configuration, defaulting to key distance 1.0, value distance 0.25, dispersion 0.5 and relative position gap 0.05. These are engineering starting values, not paper parameters or tuned model values. If finite weights and finite vector statistics nevertheless overflow the `f64` cost calculation, the reported merge cost saturates at `f64::MAX`; tie-breaking remains deterministic. The quadratic pair search is acceptable only for a small fixed number of wells; a priority queue or approximate neighbor structure would need separate measurement if capacity grows.
 
 ## Approximate attention
 
