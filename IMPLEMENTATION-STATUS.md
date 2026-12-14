@@ -91,3 +91,17 @@ All four PR heads passed the full GitHub Actions validation pipeline. Their post
 ## Gate to hardware/model work
 
 The current core-only changes have passed the full GitHub CI pipeline on their PR heads. Hardware/model integration remains a separate gate and must be justified by a concrete adapter or performance question; routine correctness changes should continue to use GitHub CI first.
+
+
+## Runtime integration preparation — TensorFold, Strata and LLM.asm
+
+LEONES main was inspected at `919d578fce4b629c79ef8716ed154c10cfacf89e` and the native runtime source trees were checked to map the actual cache ownership/lifecycle boundaries. The work is tracked in:
+
+- [Engine-neutral integration architecture](docs/ENGINE-INTEGRATION-ARCHITECTURE.md): SGF policy/control plane, compatibility manifest, lifecycle events, CoRE/APP composition and correctness gates.
+- [TensorFold adapter dossier](docs/integrations/TENSORFOLD-ADAPTER.md): prompt radix identity, KV pool leases, host/device frame tickets, generation and pins.
+- [Strata adapter dossier](docs/integrations/STRATA-ADAPTER.md): conversation checkpoints, per-layer KV reuse, unchanged-prefix extent, pinned shared checkpoints and stage-atomic ownership.
+- [LLM.asm adapter dossier](docs/integrations/LLM-ASM-ADAPTER.md): native 16-token pages, radix publish/match/eviction, physical refs, slot versions and NASM-side observer boundary.
+
+**Scope correction:** vLLM and Mooncake are not integration targets. Each engine remains the owner of its native KV storage; SGF supplies policy and coordination only. Cross-engine KV tensor reuse is disabled.
+
+**Evidence boundary:** these dossiers are source-verified designs only. No engine repository was modified, no adapter/hook/FFI was implemented, and no model, GPU, MSI, TTFT or native runtime validation was run. The next code gate is a versioned compatibility manifest and canonical digest, followed by a composed event simulator and observer-only adapter for one engine at a time.
