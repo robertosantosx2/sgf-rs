@@ -38,11 +38,20 @@ pub enum RuntimeEvent {
         blocks: Vec<LogicalBlockId>,
     },
     /// Engine confirms that a physical replica is fully published and valid.
-    ReplicaPublished { block: LogicalBlockId, location: ReplicaLocation },
+    ReplicaPublished {
+        block: LogicalBlockId,
+        location: ReplicaLocation,
+    },
     /// Engine confirms a pin was acquired for one exact replica generation.
-    PinAcquired { block: LogicalBlockId, location: ReplicaLocation },
+    PinAcquired {
+        block: LogicalBlockId,
+        location: ReplicaLocation,
+    },
     /// Engine confirms a previously acquired pin was released.
-    PinReleased { block: LogicalBlockId, location: ReplicaLocation },
+    PinReleased {
+        block: LogicalBlockId,
+        location: ReplicaLocation,
+    },
     /// A transfer has started; source remains authoritative until commit.
     TransferStarted {
         /// Opaque transfer identifier, unique within this arena generation.
@@ -57,13 +66,22 @@ pub enum RuntimeEvent {
         generation: u64,
     },
     /// Engine confirms destination verification and publication.
-    TransferCommitted { transfer_id: u64, observed_generation: u64 },
+    TransferCommitted {
+        transfer_id: u64,
+        observed_generation: u64,
+    },
     /// Engine reports a failed or cancelled transfer.
     TransferAborted { transfer_id: u64 },
     /// Policy proposes reclaiming a replica; this is not physical eviction.
-    EvictionProposed { block: LogicalBlockId, location: ReplicaLocation },
+    EvictionProposed {
+        block: LogicalBlockId,
+        location: ReplicaLocation,
+    },
     /// Engine confirms physical reclamation has completed.
-    EvictionCommitted { block: LogicalBlockId, location: ReplicaLocation },
+    EvictionCommitted {
+        block: LogicalBlockId,
+        location: ReplicaLocation,
+    },
     /// A request session has ended.
     SessionClosed { session_id: String },
     /// Runtime is stopping; all arena-scoped handles become invalid.
@@ -143,12 +161,20 @@ impl EventEnvelope {
                     return Err(EventError::InvalidIdentifier);
                 }
             }
-            RuntimeEvent::PromptObserved { session_id, request_sequence, .. } => {
+            RuntimeEvent::PromptObserved {
+                session_id,
+                request_sequence,
+                ..
+            } => {
                 if session_id.is_empty() || *request_sequence == 0 {
                     return Err(EventError::InvalidIdentifier);
                 }
             }
-            RuntimeEvent::TransferStarted { transfer_id, generation, .. } => {
+            RuntimeEvent::TransferStarted {
+                transfer_id,
+                generation,
+                ..
+            } => {
                 if *transfer_id == 0 {
                     return Err(EventError::InvalidIdentifier);
                 }
@@ -156,7 +182,10 @@ impl EventEnvelope {
                     return Err(EventError::ZeroTransferGeneration);
                 }
             }
-            RuntimeEvent::TransferCommitted { transfer_id, observed_generation } => {
+            RuntimeEvent::TransferCommitted {
+                transfer_id,
+                observed_generation,
+            } => {
                 if *transfer_id == 0 {
                     return Err(EventError::InvalidIdentifier);
                 }
@@ -201,8 +230,12 @@ mod tests {
             tenant_scope: "tenant-a".into(),
             arena_generation: 9,
             parallelism: Parallelism {
-                tensor: 1, pipeline: 1, data: 1,
-                tensor_rank: 0, pipeline_rank: 0, data_rank: 0,
+                tensor: 1,
+                pipeline: 1,
+                data: 1,
+                tensor_rank: 0,
+                pipeline_rank: 0,
+                data_rank: 0,
             },
         }
     }
@@ -218,61 +251,119 @@ mod tests {
 
     #[test]
     fn startup_is_the_only_event_accepted_without_an_existing_generation() {
-        let started = envelope(1, 9, RuntimeEvent::RuntimeStarted { manifest: manifest() });
+        let started = envelope(
+            1,
+            9,
+            RuntimeEvent::RuntimeStarted {
+                manifest: manifest(),
+            },
+        );
         assert_eq!(started.validate(None, 0), Ok(()));
-        let prompt = envelope(2, 9, RuntimeEvent::PromptObserved {
-            session_id: "s1".into(), request_sequence: 1, blocks: Vec::new(),
-        });
-        assert_eq!(prompt.validate(None, 1), Err(EventError::StaleArenaGeneration));
+        let prompt = envelope(
+            2,
+            9,
+            RuntimeEvent::PromptObserved {
+                session_id: "s1".into(),
+                request_sequence: 1,
+                blocks: Vec::new(),
+            },
+        );
+        assert_eq!(
+            prompt.validate(None, 1),
+            Err(EventError::StaleArenaGeneration)
+        );
     }
 
     #[test]
     fn sequence_must_increase_strictly() {
         let event = envelope(4, 9, RuntimeEvent::RuntimeStopped);
-        assert_eq!(event.validate(Some(9), 4), Err(EventError::NonMonotonicSequence));
+        assert_eq!(
+            event.validate(Some(9), 4),
+            Err(EventError::NonMonotonicSequence)
+        );
         assert_eq!(event.validate(Some(9), 3), Ok(()));
     }
 
     #[test]
     fn stale_arena_generation_is_rejected() {
         let event = envelope(2, 8, RuntimeEvent::RuntimeStopped);
-        assert_eq!(event.validate(Some(9), 1), Err(EventError::StaleArenaGeneration));
+        assert_eq!(
+            event.validate(Some(9), 1),
+            Err(EventError::StaleArenaGeneration)
+        );
     }
 
     #[test]
     fn unsupported_protocol_and_zero_generation_are_rejected() {
         let mut event = envelope(1, 9, RuntimeEvent::RuntimeStopped);
         event.protocol_version += 1;
-        assert_eq!(event.validate(Some(9), 0), Err(EventError::UnsupportedVersion));
+        assert_eq!(
+            event.validate(Some(9), 0),
+            Err(EventError::UnsupportedVersion)
+        );
         event.protocol_version = EVENT_PROTOCOL_VERSION;
         event.arena_generation = 0;
-        assert_eq!(event.validate(Some(9), 0), Err(EventError::ZeroArenaGeneration));
+        assert_eq!(
+            event.validate(Some(9), 0),
+            Err(EventError::ZeroArenaGeneration)
+        );
     }
 
     #[test]
     fn transfer_identifiers_and_generations_are_validated() {
-        let transfer = envelope(1, 9, RuntimeEvent::TransferStarted {
-            transfer_id: 0,
-            block: crate::LogicalBlockId {
-                namespace: NamespaceDigest(Digest([1; 32])),
-                prefix_digest: Digest([2; 32]),
+        let transfer = envelope(
+            1,
+            9,
+            RuntimeEvent::TransferStarted {
+                transfer_id: 0,
+                block: crate::LogicalBlockId {
+                    namespace: NamespaceDigest(Digest([1; 32])),
+                    prefix_digest: Digest([2; 32]),
+                },
+                source: ReplicaLocation::Host {
+                    object: 1,
+                    generation: 1,
+                },
+                destination: ReplicaLocation::InstanceHbm {
+                    instance: 0,
+                    allocation: 1,
+                    generation: 1,
+                },
+                generation: 1,
             },
-            source: ReplicaLocation::Host { object: 1, generation: 1 },
-            destination: ReplicaLocation::InstanceHbm { instance: 0, allocation: 1, generation: 1 },
-            generation: 1,
-        });
-        assert_eq!(transfer.validate(Some(9), 0), Err(EventError::InvalidIdentifier));
-        let zero_generation = envelope(1, 9, RuntimeEvent::TransferCommitted {
-            transfer_id: 1, observed_generation: 0,
-        });
-        assert_eq!(zero_generation.validate(Some(9), 0), Err(EventError::ZeroTransferGeneration));
+        );
+        assert_eq!(
+            transfer.validate(Some(9), 0),
+            Err(EventError::InvalidIdentifier)
+        );
+        let zero_generation = envelope(
+            1,
+            9,
+            RuntimeEvent::TransferCommitted {
+                transfer_id: 1,
+                observed_generation: 0,
+            },
+        );
+        assert_eq!(
+            zero_generation.validate(Some(9), 0),
+            Err(EventError::ZeroTransferGeneration)
+        );
     }
 
     #[test]
     fn session_and_request_identifiers_must_be_non_empty() {
-        let event = envelope(1, 9, RuntimeEvent::PromptObserved {
-            session_id: String::new(), request_sequence: 1, blocks: Vec::new(),
-        });
-        assert_eq!(event.validate(Some(9), 0), Err(EventError::InvalidIdentifier));
+        let event = envelope(
+            1,
+            9,
+            RuntimeEvent::PromptObserved {
+                session_id: String::new(),
+                request_sequence: 1,
+                blocks: Vec::new(),
+            },
+        );
+        assert_eq!(
+            event.validate(Some(9), 0),
+            Err(EventError::InvalidIdentifier)
+        );
     }
 }
