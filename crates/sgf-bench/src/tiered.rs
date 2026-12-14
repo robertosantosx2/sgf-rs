@@ -221,13 +221,13 @@ impl TieredCache {
                         .abstract_cost
                         .saturating_add(self.config.peer_cost);
                     let _ = self.insert_local(
-                instance,
-                *block,
-                session,
-                position,
-                request_index,
-                use_app,
-            );
+                        instance,
+                        *block,
+                        session,
+                        position,
+                        request_index,
+                        use_app,
+                    );
                 }
                 CacheTier::Host => {
                     self.metrics.host_hits = self.metrics.host_hits.saturating_add(1);
@@ -240,7 +240,14 @@ impl TieredCache {
                         .metrics
                         .abstract_cost
                         .saturating_add(self.config.host_cost);
-                    if self.insert_local(instance, *block, session, position, request_index, use_app) {
+                    if self.insert_local(
+                        instance,
+                        *block,
+                        session,
+                        position,
+                        request_index,
+                        use_app,
+                    ) {
                         self.host.remove(block);
                     }
                 }
@@ -258,7 +265,14 @@ impl TieredCache {
 
         for (position, block) in prompt.iter().enumerate().skip(frontier) {
             self.clock = self.clock.saturating_add(1);
-            let _ = self.insert_local(instance, *block, session, position, use_app);
+            let _ = self.insert_local(
+                instance,
+                *block,
+                session,
+                position,
+                request_index,
+                use_app,
+            );
         }
         frontier
     }
