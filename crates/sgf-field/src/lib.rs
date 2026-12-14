@@ -836,10 +836,7 @@ mod tests {
                     (index % 11) as f32 / 11.0,
                     (index % 7) as f32 / 7.0,
                 ],
-                value: vec![
-                    (index % 13) as f32 / 13.0,
-                    (index % 5) as f32 / 5.0,
-                ],
+                value: vec![(index % 13) as f32 / 13.0, (index % 5) as f32 / 5.0],
                 position: TokenPosition::new(index),
                 provenance: source(index + 1, index),
             };
@@ -852,7 +849,10 @@ mod tests {
             assert!(left.len() <= left.capacity());
             assert_eq!(left.wells().iter().map(Well::mass).sum::<u64>(), index + 1);
             assert_eq!(
-                left.wells().iter().map(|well| well.provenance().len()).sum::<usize>(),
+                left.wells()
+                    .iter()
+                    .map(|well| well.provenance().len())
+                    .sum::<usize>(),
                 (index + 1) as usize
             );
             assert!(left.wells().iter().all(|well| {
