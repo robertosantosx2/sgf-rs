@@ -11,6 +11,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sgf-cache"
+version = "0.1.0"
+
+[[package]]
 name = "sgf-cli"
 version = "0.1.0"
 dependencies = [

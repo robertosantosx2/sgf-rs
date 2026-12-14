@@ -1,0 +1,284 @@
+//! Exact-KV identity, global residency directory and safe transfer transitions.
+#![forbid(unsafe_code)]
+
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Opaque 256-bit digest produced by a cryptographic implementation supplied by the runtime.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct Digest(pub [u8; 32]);
+
+/// Compatibility namespace digest for a canonical, versioned runtime manifest.
+///
+/// The caller must derive this digest from model, tokenizer/template, KV layout and dtype,
+/// parallelism, RoPE, multimodal identity, runtime ABI, and tenant/security-domain metadata.
+/// This crate deliberately does not provide a non-cryptographic substitute.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct NamespaceDigest(pub Digest);
+
+/// Immutable exact-KV block identity, chained to its preceding prefix block.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct LogicalBlockId {
+    /// Compatibility and tenant isolation namespace.
+    pub namespace: NamespaceDigest,
+    /// Cryptographic digest of this block and its canonical preceding-prefix digest.
+    pub prefix_digest: Digest,
+}
+
+/// Physical copy of a logical block.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum ReplicaLocation {
+    /// HBM allocation owned by a serving instance.
+    InstanceHbm {
+        instance: u32,
+        allocation: u64,
+        generation: u64,
+    },
+    /// Shared host-tier object.
+    Host { object: u64, generation: u64 },
+}
+
+/// Directory record for one logical block and its physical copies.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct DirectoryEntry {
+    replicas: BTreeSet<ReplicaLocation>,
+}
+
+impl DirectoryEntry {
+    /// Returns physical locations in deterministic order.
+    pub fn replicas(&self) -> impl Iterator<Item = &ReplicaLocation> {
+        self.replicas.iter()
+    }
+
+    /// Returns whether no verified physical copy is registered.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.replicas.is_empty()
+    }
+}
+
+/// Deterministic in-memory directory model; not a distributed consistency protocol.
+#[derive(Clone, Debug, Default)]
+pub struct ResidencyDirectory {
+    entries: BTreeMap<LogicalBlockId, DirectoryEntry>,
+}
+
+impl ResidencyDirectory {
+    /// Publishes a fully written and verified physical replica.
+    pub fn register(&mut self, id: LogicalBlockId, location: ReplicaLocation) {
+        self.entries
+            .entry(id)
+            .or_default()
+            .replicas
+            .insert(location);
+    }
+
+    /// Returns the current directory entry.
+    #[must_use]
+    pub fn get(&self, id: &LogicalBlockId) -> Option<&DirectoryEntry> {
+        self.entries.get(id)
+    }
+
+    /// Removes one exact generation; stale completions cannot remove a newer location.
+    pub fn remove_generation(&mut self, id: &LogicalBlockId, location: &ReplicaLocation) -> bool {
+        let Some(entry) = self.entries.get_mut(id) else {
+            return false;
+        };
+        if entry.replicas.len() <= 1 {
+            return false;
+        }
+        entry.replicas.remove(location)
+    }
+
+    /// Removes a redundant HBM replica before any host or last-copy replica.
+    ///
+    /// The caller must ensure that the candidate is inactive and unpinned.
+    pub fn reclaim_duplicate_hbm(&mut self, id: &LogicalBlockId) -> Option<ReplicaLocation> {
+        let entry = self.entries.get_mut(id)?;
+        let candidate = entry
+            .replicas
+            .iter()
+            .find(|location| matches!(location, ReplicaLocation::InstanceHbm { .. }))
+            .cloned()?;
+        if entry.replicas.len() < 2 {
+            return None;
+        }
+        entry.replicas.remove(&candidate);
+        Some(candidate)
+    }
+
+    /// Number of logical blocks currently reachable from at least one registered location.
+    #[must_use]
+    pub fn logical_blocks(&self) -> usize {
+        self.entries.len()
+    }
+}
+
+/// Transfer phase for a source-preserving promotion or demotion.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TransferPhase {
+    /// Transfer has reserved its destination and is in progress.
+    InFlight,
+    /// Destination has been verified and committed.
+    Committed,
+    /// Transfer failed; source remains authoritative.
+    Aborted,
+}
+
+/// Two-phase transfer record. Source remains authoritative until destination commit.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TransferTxn {
+    source: ReplicaLocation,
+    destination: ReplicaLocation,
+    generation: u64,
+    phase: TransferPhase,
+}
+
+impl TransferTxn {
+    /// Starts a transfer while the caller pins the source and reserves destination capacity.
+    #[must_use]
+    pub fn begin(source: ReplicaLocation, destination: ReplicaLocation, generation: u64) -> Self {
+        Self {
+            source,
+            destination,
+            generation,
+            phase: TransferPhase::InFlight,
+        }
+    }
+
+    /// Commits only after destination bytes and compatibility metadata are verified.
+    pub fn commit(&mut self, observed_generation: u64) -> bool {
+        if self.phase != TransferPhase::InFlight || observed_generation != self.generation {
+            return false;
+        }
+        self.phase = TransferPhase::Committed;
+        true
+    }
+
+    /// Aborts a failed transfer without invalidating the source.
+    pub fn abort(&mut self) -> bool {
+        if self.phase != TransferPhase::InFlight {
+            return false;
+        }
+        self.phase = TransferPhase::Aborted;
+        true
+    }
+
+    /// Returns the source location.
+    #[must_use]
+    pub fn source(&self) -> &ReplicaLocation {
+        &self.source
+    }
+
+    /// Returns the destination location.
+    #[must_use]
+    pub fn destination(&self) -> &ReplicaLocation {
+        &self.destination
+    }
+
+    /// Returns the fencing generation.
+    #[must_use]
+    pub const fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// Returns the transfer phase.
+    #[must_use]
+    pub const fn phase(&self) -> TransferPhase {
+        self.phase
+    }
+}
+
+/// Computes the number of contiguous leading request blocks present in a lookup result.
+#[must_use]
+pub fn reachable_frontier(
+    request: &[LogicalBlockId],
+    reachable: &BTreeSet<LogicalBlockId>,
+) -> usize {
+    request
+        .iter()
+        .take_while(|block| reachable.contains(block))
+        .count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(n: u8) -> LogicalBlockId {
+        LogicalBlockId {
+            namespace: NamespaceDigest(Digest([1; 32])),
+            prefix_digest: Digest([n; 32]),
+        }
+    }
+
+    #[test]
+    fn directory_keeps_logical_identity_across_physical_replicas() {
+        let mut directory = ResidencyDirectory::default();
+        let key = id(1);
+        let first = ReplicaLocation::InstanceHbm {
+            instance: 0,
+            allocation: 7,
+            generation: 1,
+        };
+        let second = ReplicaLocation::InstanceHbm {
+            instance: 1,
+            allocation: 9,
+            generation: 1,
+        };
+        directory.register(key, first.clone());
+        directory.register(key, second.clone());
+        assert_eq!(directory.logical_blocks(), 1);
+        assert_eq!(directory.get(&key).unwrap().replicas().count(), 2);
+        assert_eq!(directory.reclaim_duplicate_hbm(&key), Some(first));
+        assert_eq!(directory.get(&key).unwrap().replicas().count(), 1);
+        assert!(!directory.remove_generation(&key, &second));
+        assert_eq!(directory.get(&key).unwrap().replicas().count(), 1);
+    }
+
+    #[test]
+    fn stale_generation_cannot_commit_or_remove_new_replica() {
+        let mut transfer = TransferTxn::begin(
+            ReplicaLocation::Host {
+                object: 3,
+                generation: 4,
+            },
+            ReplicaLocation::InstanceHbm {
+                instance: 0,
+                allocation: 2,
+                generation: 5,
+            },
+            5,
+        );
+        assert!(!transfer.commit(4));
+        assert_eq!(transfer.phase(), TransferPhase::InFlight);
+        assert!(transfer.commit(5));
+        assert!(!transfer.abort());
+    }
+
+    #[test]
+    fn failed_transfer_leaves_source_authoritative() {
+        let source = ReplicaLocation::Host {
+            object: 8,
+            generation: 2,
+        };
+        let mut transfer = TransferTxn::begin(
+            source.clone(),
+            ReplicaLocation::InstanceHbm {
+                instance: 1,
+                allocation: 4,
+                generation: 3,
+            },
+            3,
+        );
+        assert!(transfer.abort());
+        assert_eq!(transfer.source(), &source);
+        assert_eq!(transfer.phase(), TransferPhase::Aborted);
+    }
+
+    #[test]
+    fn prefix_frontier_stops_at_first_hole() {
+        let request = [id(1), id(2), id(3)];
+        let reachable = [id(1), id(3)].into_iter().collect();
+        assert_eq!(reachable_frontier(&request, &reachable), 1);
+    }
+}
