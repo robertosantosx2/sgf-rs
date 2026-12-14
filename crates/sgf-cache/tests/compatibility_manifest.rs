@@ -105,7 +105,7 @@ fn incomplete_layout_and_invalid_parallelism_are_rejected() {
 
 #[test]
 fn all_required_text_fields_fail_closed_when_empty() {
-    let mutations: Vec<Box<dyn Fn(&mut CompatibilityManifest)>> = vec![
+    let mutations: Vec<ManifestMutation> = vec![
         Box::new(|m| m.engine.clear()),
         Box::new(|m| m.runtime_abi.clear()),
         Box::new(|m| m.runtime_build.clear()),
