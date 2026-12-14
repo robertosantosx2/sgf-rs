@@ -1,6 +1,8 @@
 //! Deterministic recall ranking and a policy-driven orbital write gate.
 #![forbid(unsafe_code)]
 
+pub mod app;
+
 use sgf_core::{MemoryRecord, SgfError};
 use std::collections::BTreeSet;
 
