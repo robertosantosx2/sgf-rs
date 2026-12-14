@@ -1,6 +1,8 @@
 # Multi-instance KV residency control plane
 
-**Status:** architecture specification only. No distributed directory, transfer backend, KV tensor adapter or CoRE implementation exists yet.
+**Status:** architecture specification plus initial in-process exact-KV directory/transfer primitives. No distributed directory service, transfer backend or KV tensor adapter exists.
+
+The initial Rust model is in `sgf-cache`: caller-supplied namespace/prefix digests, logical block IDs, multiple physical replicas, per-replica pins, last-copy protection, duplicate-HBM-only reclamation, and a source-pinned generation-fenced transfer commit. It is not thread-safe or distributed; the runtime must still provide canonical cryptographic hashing, leases/fencing, durable metadata, transfer I/O, verification and restart reconciliation.
 
 ## Goal
 
