@@ -85,7 +85,7 @@ Model K/V adapter, RoPE integration, real-model attention equivalence, hardware 
 - [PR #33 — APP obsolete-first private/shared victim selection](https://github.com/robertosantosx2/sgf-rs/pull/33).
 - [PR #34 — local/peer/host tiered simulator](https://github.com/robertosantosx2/sgf-rs/pull/34).
 - [PR #36 — reproducible interleaved synthetic agentic traces](https://github.com/robertosantosx2/sgf-rs/pull/36).
-- [PR #45 — versioned canonical compatibility manifests](https://github.com/robertosantosx2/sgf-rs/pull/45) (pending final merge after CI).
+- [PR #45 — versioned canonical compatibility manifests](https://github.com/robertosantosx2/sgf-rs/pull/45), merged after full CI passed.
 - [PR #46 — align benchmark runtime targets](https://github.com/robertosantosx2/sgf-rs/pull/46).
 - [PR #47 — APP bookkeeping retirement after confirmed logical eviction](https://github.com/robertosantosx2/sgf-rs/pull/47).
 
