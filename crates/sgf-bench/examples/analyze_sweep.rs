@@ -131,12 +131,12 @@ fn summarize<R: BufRead>(reader: R) -> Result<String, String> {
             row.key.dispersion.clone(),
             row.replicate,
         );
-        if let Some(seed) = paired_seeds.insert(paired_key, row.seed) {
-            if seed != row.seed {
-                return Err(format!(
-                    "line {line_number}: paired configurations use different seeds"
-                ));
-            }
+        if let Some(seed) = paired_seeds.insert(paired_key, row.seed)
+            && seed != row.seed
+        {
+            return Err(format!(
+                "line {line_number}: paired configurations use different seeds"
+            ));
         }
         groups.entry(row.key.clone()).or_default().push(row);
         row_count += 1;
