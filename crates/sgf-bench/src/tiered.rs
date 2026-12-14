@@ -265,14 +265,7 @@ impl TieredCache {
 
         for (position, block) in prompt.iter().enumerate().skip(frontier) {
             self.clock = self.clock.saturating_add(1);
-            let _ = self.insert_local(
-                instance,
-                *block,
-                session,
-                position,
-                request_index,
-                use_app,
-            );
+            let _ = self.insert_local(instance, *block, session, position, request_index, use_app);
         }
         frontier
     }
