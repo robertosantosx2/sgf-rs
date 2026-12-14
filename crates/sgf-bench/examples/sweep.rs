@@ -76,7 +76,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("position_heavy", position_heavy),
     ];
 
-    println!(\n        "seed,tokens,dimension,slots,dispersion,weights,resident_slots,represented_tokens,compression_ratio,max_abs_error,mse"\n    );
+    println!(
+        "seed,tokens,dimension,slots,dispersion,weights,resident_slots,represented_tokens,compression_ratio,max_abs_error,mse"
+    );
     for tokens in token_counts {
         for dimension in dimensions {
             for dispersion in dispersions {
