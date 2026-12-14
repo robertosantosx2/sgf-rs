@@ -437,11 +437,7 @@ impl SemanticField {
                     + left.value_variance
                     + right.value_variance)
             + self.weights.relative_position_gap * (position_gap / position_scale);
-        if cost.is_finite() {
-            cost
-        } else {
-            f64::MAX
-        }
+        if cost.is_finite() { cost } else { f64::MAX }
     }
 
     fn merge_pair(
@@ -710,7 +706,6 @@ mod tests {
         }
     }
 
-
     #[test]
     fn merge_cost_saturates_instead_of_returning_infinity() {
         let weights = MergeWeights {
@@ -720,9 +715,7 @@ mod tests {
             relative_position_gap: 0.0,
         };
         let mut field = SemanticField::new(1, 1, 1, weights).unwrap();
-        field
-            .ingest(observation(1, 0, -f32::MAX, 1.0))
-            .unwrap();
+        field.ingest(observation(1, 0, -f32::MAX, 1.0)).unwrap();
         let event = field
             .ingest(observation(2, 1, f32::MAX, 2.0))
             .unwrap()
@@ -735,9 +728,7 @@ mod tests {
     #[test]
     fn attention_remains_finite_for_extreme_finite_vectors() {
         let mut field = SemanticField::new(2, 1, 1, MergeWeights::default()).unwrap();
-        field
-            .ingest(observation(1, 0, f32::MAX, f32::MAX))
-            .unwrap();
+        field.ingest(observation(1, 0, f32::MAX, f32::MAX)).unwrap();
         field
             .ingest(observation(2, 1, -f32::MAX, -f32::MAX))
             .unwrap();
