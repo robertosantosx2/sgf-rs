@@ -4,6 +4,10 @@ Independent, clean-room research implementation exploring bounded resident seman
 
 **Status:** experimental Phase 1 implementation. This is not a production inference engine, not a drop-in KV-cache replacement, and not a reproduction of the unpublished parts of the Semantic Gravity Fields paper.
 
+## Mandatory Rust standard
+
+All contributions MUST follow [Beautiful Rust](https://github.com/morganlinton/BeautifulRust). See [RUST-STANDARDS.md](RUST-STANDARDS.md) for the binding project policy, required writing/review/porting skills, validation commands, and daily compliance audit/issue process.
+
 ## Workspace
 
 - `sgf-core`: validated domain types, ranges, provenance and fidelity labels.
@@ -20,9 +24,10 @@ See [Architecture](docs/ARCHITECTURE.md), [Algorithm](docs/ALGORITHM.md), [Imple
 Rust toolchain: 1.96.1 (declared MSRV: 1.91). From the repository root:
 
 ```sh
-cargo fmt --all
+cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --locked
+cargo doc --workspace --no-deps
 cargo build --workspace --release --locked
 bash -n scripts/msi_validate.sh
 ```
