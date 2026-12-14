@@ -132,6 +132,8 @@ impl AdaptivePrefixPortfolio {
         monotonic_ms: u64,
         prompt: &[u64],
     ) -> Rewrite {
+        self.obsolete
+            .retain(|block| !prompt.contains(&block.identity));
         let previous = self
             .sessions
             .get(&session)
@@ -163,7 +165,7 @@ impl AdaptivePrefixPortfolio {
                 state.returns_requests.observe(gap);
                 self.global_requests.observe(gap);
             }
-            if monotonic_ms >= state.last_time_ms && state.last_time_ms != 0 {
+            if monotonic_ms >= state.last_time_ms {
                 let gap = (monotonic_ms - state.last_time_ms) as f64 / 1000.0;
                 state.returns_ms.observe(gap);
                 self.global_ms.observe(gap);
@@ -171,8 +173,8 @@ impl AdaptivePrefixPortfolio {
             state.returns = state.returns.saturating_add(1);
             let denominator = (state.returns as f64).sqrt().max(1.0);
             for (bin, estimate) in state.retention.iter_mut().enumerate() {
-                let start = prompt.len() * bin / 8;
-                let end = prompt.len() * (bin + 1) / 8;
+                let start = previous.len() * bin / 8;
+                let end = previous.len() * (bin + 1) / 8;
                 let retained = end.saturating_sub(start);
                 let kept = end
                     .min(common_prefix)
@@ -189,8 +191,8 @@ impl AdaptivePrefixPortfolio {
                 state.retention[index] = state.retention[index].min(state.retention[index - 1]);
             }
             state.prompt = prompt.to_vec();
-            state.last_request = request_index;
-            state.last_time_ms = monotonic_ms;
+            state.last_request = state.last_request.max(request_index);
+            state.last_time_ms = state.last_time_ms.max(monotonic_ms);
         } else {
             self.sessions.insert(
                 session,
