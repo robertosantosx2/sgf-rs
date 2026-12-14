@@ -430,6 +430,7 @@ impl TieredCache {
             block,
             Resident {
                 last_use,
+                last_use_request,
                 session,
                 position,
             },
@@ -457,7 +458,8 @@ impl TieredCache {
                 .is_some_and(|owners| owners.len() > 1);
             if is_shared {
                 let candidate = (resident.last_use, *identity, resident.last_use_request);
-                if shared.is_none_or(|current| (candidate.0, candidate.1) < (current.0, current.1)) {
+                if shared.is_none_or(|current| (candidate.0, candidate.1) < (current.0, current.1))
+                {
                     shared = Some(candidate);
                 }
             } else {
