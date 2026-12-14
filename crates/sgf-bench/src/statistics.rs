@@ -109,7 +109,7 @@ pub fn summarize(samples: &[f64]) -> Result<SampleSummary, StatisticsError> {
         return Err(StatisticsError::NonFiniteResult);
     }
 
-    let median = if count % 2 == 0 {
+    let median = if count.is_multiple_of(2) {
         sorted[count / 2 - 1] / 2.0 + sorted[count / 2] / 2.0
     } else {
         sorted[count / 2]
