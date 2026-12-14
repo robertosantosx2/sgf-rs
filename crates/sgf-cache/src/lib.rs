@@ -45,7 +45,6 @@ pub struct DirectoryEntry {
 
 impl DirectoryEntry {
     /// Returns physical locations in deterministic order.
-    #[must_use]
     pub fn replicas(&self) -> impl Iterator<Item = &ReplicaLocation> {
         self.replicas.iter()
     }
