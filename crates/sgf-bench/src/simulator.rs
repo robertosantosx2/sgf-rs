@@ -178,7 +178,10 @@ mod tests {
             ordered[3].clone(),
             ordered[1].clone(),
         ];
-        for policy in [ResidencyPolicy::PerInstanceLru, ResidencyPolicy::CoordinatedGlobal] {
+        for policy in [
+            ResidencyPolicy::PerInstanceLru,
+            ResidencyPolicy::CoordinatedGlobal,
+        ] {
             assert_eq!(
                 replay_trace(&ordered, 3, 2, policy),
                 replay_trace(&shuffled, 3, 2, policy)
