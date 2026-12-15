@@ -403,9 +403,21 @@ impl RuntimeEventProcessor {
                     || proposal.block != *block
                     || proposal.location != *location
                     || location_generation(location) != envelope.arena_generation
-                    || self.pins.contains_key(&(*block, location.clone()))
-                    || !self.directory.evict_unpinned_replica(block, location)
                 {
+                    return Err(EventReplayError::EvictionRejected);
+                }
+                if self.pins.contains_key(&(*block, location.clone())) {
+                    self.eviction_responses.insert(
+                        *proposal_id,
+                        CorrelatedEvictionResponse::RejectedPinned {
+                            proposal_id: *proposal_id,
+                            generation: envelope.arena_generation,
+                            sequence: self.last_sequence,
+                        },
+                    );
+                    return Err(EventReplayError::PinnedReplica);
+                }
+                if !self.directory.evict_unpinned_replica(block, location) {
                     return Err(EventReplayError::EvictionRejected);
                 }
                 self.pending_eviction_proposals.remove(proposal_id);
@@ -1299,9 +1311,17 @@ mod tests {
                     location: location.clone(),
                 },
             )),
-            Err(EventReplayError::EvictionRejected)
+            Err(EventReplayError::PinnedReplica)
         );
         assert_eq!(processor.last_sequence(), 4);
+        assert_eq!(
+            processor.eviction_response(501),
+            Some(&CorrelatedEvictionResponse::RejectedPinned {
+                proposal_id: 501,
+                generation: 9,
+                sequence: 4,
+            })
+        );
         processor
             .apply(&event(
                 5,
