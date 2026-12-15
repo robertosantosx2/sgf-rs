@@ -117,6 +117,10 @@ For each engine/model configuration:
 
 CI for SGF-RS validates the Rust policy and fixtures. It does not validate any of the three native engines. Native integration requires separate engine-side CI and target-runtime evidence.
 
+## 8. CoRE physical-eviction adapter boundary
+
+The correlated APP-to-CoRE eviction event contract is specified separately in [CoRE engine-adapter boundary](CORE-ENGINE-ADAPTER-CONTRACT.md). It defines the required proposal, atomic native revalidation/reclaim, authoritative confirmation, retry and conformance-test semantics. It remains a design contract: no production engine adapter, process transport or allocator integration is implemented by that document.
+
 ## 8. Implementation sequence
 
 1. Freeze this engine-neutral contract and the three adapter maps.
