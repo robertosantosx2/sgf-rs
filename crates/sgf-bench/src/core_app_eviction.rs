@@ -5,9 +5,7 @@
 use sgf_cache::{LogicalBlockId, ReplicaLocation};
 
 use crate::CoreReplicaResidencyState;
-use crate::core_app_replica_lifecycle::{
-    CoreReplicaLifecycleKind, CoreReplicaLifecycleOperation,
-};
+use crate::core_app_replica_lifecycle::{CoreReplicaLifecycleKind, CoreReplicaLifecycleOperation};
 
 /// A policy proposal to reclaim one exact physical replica observed in CoRE residency.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -86,13 +84,23 @@ pub enum CoreReplicaEvictionResponseError {
 impl std::fmt::Display for CoreReplicaEvictionResponseError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NotRetirement => formatter.write_str("confirmation requires a committed retire operation"),
-            Self::TargetMismatch => formatter.write_str("committed operation does not match the proposal target"),
-            Self::GenerationMismatch { proposal, operation } => write!(
+            Self::NotRetirement => {
+                formatter.write_str("confirmation requires a committed retire operation")
+            }
+            Self::TargetMismatch => {
+                formatter.write_str("committed operation does not match the proposal target")
+            }
+            Self::GenerationMismatch {
+                proposal,
+                operation,
+            } => write!(
                 formatter,
                 "committed operation generation {operation} does not match proposal generation {proposal}"
             ),
-            Self::NonAdvancingSequence { observed, committed } => write!(
+            Self::NonAdvancingSequence {
+                observed,
+                committed,
+            } => write!(
                 formatter,
                 "committed sequence {committed} does not advance proposal observation {observed}"
             ),
@@ -428,15 +436,14 @@ mod tests {
         let mut request = proposal(4, key, copy.clone());
         request.proposal_id = 9002;
 
-        let operation = |sequence, block, location, generation, kind| {
-            CoreReplicaLifecycleOperation {
+        let operation =
+            |sequence, block, location, generation, kind| CoreReplicaLifecycleOperation {
                 arena_generation: generation,
                 sequence,
                 block,
                 location,
                 kind,
-            }
-        };
+            };
         assert_eq!(
             CoreReplicaEvictionResponse::from_committed_operation(
                 &request,
@@ -493,15 +500,24 @@ mod tests {
 
         assert!(matches!(
             accepted,
-            CoreReplicaEvictionResponse::Accepted { proposal_id: 17, .. }
+            CoreReplicaEvictionResponse::Accepted {
+                proposal_id: 17,
+                ..
+            }
         ));
         assert!(matches!(
             pinned,
-            CoreReplicaEvictionResponse::RejectedPinned { proposal_id: 17, .. }
+            CoreReplicaEvictionResponse::RejectedPinned {
+                proposal_id: 17,
+                ..
+            }
         ));
         assert!(matches!(
             stale,
-            CoreReplicaEvictionResponse::RejectedStale { proposal_id: 17, .. }
+            CoreReplicaEvictionResponse::RejectedStale {
+                proposal_id: 17,
+                ..
+            }
         ));
     }
 
