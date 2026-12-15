@@ -139,10 +139,7 @@ The response states have deliberately different meanings:
 
 Only `Committed` may be treated as confirmation of physical reclamation. APP must still
 ingest the corresponding lifecycle operation through `CoreReplicaResidencyState`; building
-a response object does not mutate its projection. The current replay harness already
-distinguishes `EvictionProposed` from `EvictionCommitted` and rejects pinned proposals,
-but it does not yet transport proposal IDs or emit this correlated response enum. This
-change defines the APP-side contract, not a live CoRE request/response transport.
+a response object does not mutate its projection. The replay processor now exposes an in-process correlated proposal API: it validates the proposal ID, exact logical/physical target, generation, sequence, and pin state, then returns `Accepted`, `RejectedPinned`, or `RejectedStale`. A separate commit method emits `Committed` only after applying an exact authoritative `EvictionCommitted` event through the normal processor. This is a typed in-process contract, not a network transport or live allocator integration; an engine adapter must still carry the proposal ID across its request/response boundary.
 
 This deliberately leaves policy ranking and physical execution separate: APP identifies
 the exact replica it prefers to reclaim; CoRE retains authority to accept or reject the
