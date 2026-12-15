@@ -317,7 +317,7 @@ impl RuntimeEventProcessor {
                     return Err(EventReplayError::UnknownReplica);
                 }
                 if self.pins.contains_key(&(*block, location.clone())) {
-                    return Err(EventReplayError::EvictionRejected);
+                    return Err(EventReplayError::PinnedReplica);
                 }
                 self.counters.eviction_proposals =
                     self.counters.eviction_proposals.saturating_add(1);
@@ -1027,7 +1027,7 @@ mod tests {
                     location,
                 }),
             ),
-            Err(EventReplayError::PinnedReplica)
+            Err(EventReplayError::EvictionRejected)
         );
         assert_eq!(processor.last_sequence(), 3);
     }
