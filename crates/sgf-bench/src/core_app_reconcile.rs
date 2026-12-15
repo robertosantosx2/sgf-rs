@@ -371,7 +371,10 @@ mod tests {
                 observed: 3
             })
         );
-        assert_eq!(projection.replicas_for(&key).unwrap(), &BTreeSet::from([copy]));
+        assert_eq!(
+            projection.replicas_for(&key).unwrap(),
+            &BTreeSet::from([copy])
+        );
     }
 
     #[test]
