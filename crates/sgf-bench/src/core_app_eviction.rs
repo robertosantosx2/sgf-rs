@@ -77,6 +77,8 @@ pub enum CoreReplicaEvictionResponseError {
     TargetMismatch,
     /// The committed operation belongs to a different arena generation.
     GenerationMismatch { proposal: u64, operation: u64 },
+    /// The physical location embeds a generation different from the operation.
+    LocationGenerationMismatch { operation: u64, location: u64 },
     /// The committed operation does not advance beyond the proposal's observation.
     NonAdvancingSequence { observed: u64, committed: u64 },
 }
@@ -96,6 +98,13 @@ impl std::fmt::Display for CoreReplicaEvictionResponseError {
             } => write!(
                 formatter,
                 "committed operation generation {operation} does not match proposal generation {proposal}"
+            ),
+            Self::LocationGenerationMismatch {
+                operation,
+                location,
+            } => write!(
+                formatter,
+                "committed operation generation {operation} does not match location generation {location}"
             ),
             Self::NonAdvancingSequence {
                 observed,
@@ -136,6 +145,13 @@ impl CoreReplicaEvictionResponse {
             return Err(CoreReplicaEvictionResponseError::GenerationMismatch {
                 proposal: proposal.observed_generation,
                 operation: operation.arena_generation,
+            });
+        }
+        let embedded_generation = location_generation(&operation.location);
+        if embedded_generation != operation.arena_generation {
+            return Err(CoreReplicaEvictionResponseError::LocationGenerationMismatch {
+                operation: operation.arena_generation,
+                location: embedded_generation,
             });
         }
         if operation.sequence <= proposal.observed_sequence {
@@ -476,6 +492,16 @@ mod tests {
             Err(CoreReplicaEvictionResponseError::NonAdvancingSequence {
                 observed: 4,
                 committed: 4,
+            })
+        );
+        assert_eq!(
+            CoreReplicaEvictionResponse::from_committed_operation(
+                &request,
+                operation(5, key, location(70, 6), 7, CoreReplicaLifecycleKind::Retire),
+            ),
+            Err(CoreReplicaEvictionResponseError::LocationGenerationMismatch {
+                operation: 7,
+                location: 6,
             })
         );
     }
