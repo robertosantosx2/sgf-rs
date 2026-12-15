@@ -157,23 +157,22 @@ impl CoreReplicaResidencyState {
         if !generation_changed
             && let Some(current) = self.last_sequence
         {
-                if snapshot.observed_at_sequence < current {
-                    return Err(CoreReplicaResidencyError::StaleSequence {
-                        current,
-                        observed: snapshot.observed_at_sequence,
+            if snapshot.observed_at_sequence < current {
+                return Err(CoreReplicaResidencyError::StaleSequence {
+                    current,
+                    observed: snapshot.observed_at_sequence,
+                });
+            }
+            if snapshot.observed_at_sequence == current {
+                if self.last_snapshot.as_ref() == Some(snapshot) {
+                    return Ok(CoreResidencySnapshotOutcome {
+                        idempotent: true,
+                        ..Default::default()
                     });
                 }
-                if snapshot.observed_at_sequence == current {
-                    if self.last_snapshot.as_ref() == Some(snapshot) {
-                        return Ok(CoreResidencySnapshotOutcome {
-                            idempotent: true,
-                            ..Default::default()
-                        });
-                    }
-                    return Err(CoreReplicaResidencyError::ConflictingSequence {
-                        sequence: current,
-                    });
-                }
+                return Err(CoreReplicaResidencyError::ConflictingSequence {
+                    sequence: current,
+                });
             }
         }
 
@@ -237,20 +236,19 @@ impl CoreReplicaResidencyState {
         if !generation_changed
             && let Some(current) = self.last_sequence
         {
-                if operation.sequence < current {
-                    return Err(CoreReplicaResidencyError::StaleSequence {
-                        current,
-                        observed: operation.sequence,
-                    });
+            if operation.sequence < current {
+                return Err(CoreReplicaResidencyError::StaleSequence {
+                    current,
+                    observed: operation.sequence,
+                });
+            }
+            if operation.sequence == current {
+                if self.last_operation.as_ref() == Some(operation) {
+                    return Ok(CoreResidencyEventOutcome::Idempotent);
                 }
-                if operation.sequence == current {
-                    if self.last_operation.as_ref() == Some(operation) {
-                        return Ok(CoreResidencyEventOutcome::Idempotent);
-                    }
-                    return Err(CoreReplicaResidencyError::ConflictingSequence {
-                        sequence: current,
-                    });
-                }
+                return Err(CoreReplicaResidencyError::ConflictingSequence {
+                    sequence: current,
+                });
             }
         }
         if generation_changed {
