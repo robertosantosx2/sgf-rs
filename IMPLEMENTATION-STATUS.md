@@ -1,6 +1,6 @@
 # SGF-RS implementation status
 
-**As of:** 2026-12-14  
+**As of:** 2026-12-15  
 **Repository:** `robertosantosx2/sgf-rs` · branch `main`  
 **Workspace:** repository root
 
@@ -22,6 +22,7 @@
 - Deterministic lexical recall ranking with distinct normalized query terms; repeated query terms cannot inflate a score.
 - Initial rewrite-aware Adaptive Prefix Portfolio (APP) policy in `sgf-recall`: LCP rewrite detection, obsolete private suffix tracking, eight relative-position retention estimates, per-session/global request and wall-clock return moments, E0/E1/E2 shadow reward selection, private-tail scoring, and obsolete-first arbitration between private tails and a caller-supplied shared-LRU candidate.
 - Exact-KV residency primitives in `sgf-cache`: opaque caller-supplied namespace/prefix digests, logical block identities, multi-replica directory entries, pin counts, duplicate-HBM-only reclamation, last-copy protection, source-pinned generation-fenced transfer commit, and prefix-closed reachability.
+- Canonical APP-side CoRE residency projection in `sgf-bench`: snapshots and committed lifecycle events share one generation/sequence fence; transfer destinations publish only after commit, source replicas retire only after confirmed eviction, and runtime shutdown invalidates generation-scoped handles.
 - Deterministic single-pool prefix-cache simulator in `sgf-bench`: independent per-instance LRU versus a coordinated global logical-residency pool; reports prefix-hit blocks, recomputed blocks, full-prefix hits and evictions.
 - Three-tier `TieredCache` simulator for local HBM, peer HBM and shared host: prefix-closed lookup, peer/host promotion, host drop only after successful local promotion, duplicate-peer-HBM-first reclamation, per-tier counters and caller-defined abstract costs; retains LRU baseline and supports APP-driven obsolete/private/shared victim selection for local and host eviction.
 - Seeded synthetic agentic trace generator: interleaved sessions, shared leading blocks, private suffix growth, periodic rewrites, short-output and think-time metadata; paired replay against single-pool LRU/coordinated baselines and three-tier LRU/APP policies.
@@ -71,6 +72,13 @@ Recent implementation work was reviewed and squash-merged in [PR #32](https://gi
 
 All six PR heads passed the complete BeautifulRust GitHub Actions workflow before squash merge. No MSI/model/GPU validation was performed for this batch.
 
+## Unified CoRE/APP residency integration
+
+- [PR #103 — canonical shared snapshot/lifecycle residency fence](https://github.com/robertosantosx2/sgf-rs/pull/103), squash-merged as `3865c7f`; full GitHub Actions validation passed in [run #49516179536](https://github.com/robertosantosx2/sgf-rs/actions/runs/49516179536).
+- [PR #104 — compose CoRE event replay with unified APP residency](https://github.com/robertosantosx2/sgf-rs/pull/104), squash-merged as `6f65740`; full GitHub Actions validation passed in [run #49517352998](https://github.com/robertosantosx2/sgf-rs/actions/runs/49517352998).
+- The event adapter now reconciles authoritative snapshots at prompt observations and consumes committed replica publication, transfer commit, and confirmed eviction events through one canonical projection. Aborted transfers do not publish destinations; runtime shutdown resets residency handles.
+- This remains a deterministic, single-process metadata simulator. It does not move tensors, drive a native allocator, implement a distributed directory, or demonstrate runtime/TTFT gains.
+
 ## Not yet demonstrated
 
 Model K/V adapter, RoPE integration, real-model attention equivalence, hardware profiling, model-quality experiment and TensorFold integration have **NOT BEEN RUN**. The vector semantic field is not an attention implementation for a real model.
@@ -118,4 +126,4 @@ LEONES main was inspected at `919d578fce4b629c79ef8716ed154c10cfacf89e` and the 
 
 **Scope correction:** vLLM and Mooncake are not integration targets. Each engine remains the owner of its native KV storage; SGF supplies policy and coordination only. Cross-engine KV tensor reuse is disabled.
 
-**Evidence boundary:** these dossiers are source-verified designs only. No engine repository was modified, no adapter/hook/FFI was implemented, and no model, GPU, MSI, TTFT or native runtime validation was run. The next code gate is a versioned compatibility manifest and canonical digest, followed by a composed event simulator and observer-only adapter for one engine at a time.
+**Evidence boundary:** these dossiers are source-verified designs only. No engine repository was modified, no adapter/hook/FFI was implemented, and no model, GPU, MSI, TTFT or native runtime validation was run. The compatibility manifest and canonical digest are implemented, and PRs #103–#104 now compose CoRE events with the unified APP residency projection. The next code gate is an observer-only adapter for one engine at a time; start with LLM.asm's native page/radix lifecycle, without allocation or tensor movement, before considering any operational hook.
