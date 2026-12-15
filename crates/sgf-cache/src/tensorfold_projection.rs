@@ -42,13 +42,33 @@ pub enum ReuseKind {
 /// Committed observer facts. No event represents a request to mutate TensorFold.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PoolEvent {
-    SlotAcquired { slot: SlotLifetime },
-    PageMapped { page: LogicalPage, slot: SlotLifetime },
-    PageUnmapped { page: LogicalPage, prior: SlotLifetime },
-    CopyOnWrite { page: LogicalPage, old: SlotLifetime, new: SlotLifetime },
-    SnapshotRetained { snapshot_id: u64, slots: Vec<SlotLifetime> },
-    SnapshotReleased { snapshot_id: u64 },
-    SlotReusable { slot: SlotLifetime, kind: ReuseKind },
+    SlotAcquired {
+        slot: SlotLifetime,
+    },
+    PageMapped {
+        page: LogicalPage,
+        slot: SlotLifetime,
+    },
+    PageUnmapped {
+        page: LogicalPage,
+        prior: SlotLifetime,
+    },
+    CopyOnWrite {
+        page: LogicalPage,
+        old: SlotLifetime,
+        new: SlotLifetime,
+    },
+    SnapshotRetained {
+        snapshot_id: u64,
+        slots: Vec<SlotLifetime>,
+    },
+    SnapshotReleased {
+        snapshot_id: u64,
+    },
+    SlotReusable {
+        slot: SlotLifetime,
+        kind: ReuseKind,
+    },
     PoolDestroyed,
 }
 
@@ -127,21 +147,46 @@ impl PoolProjection {
         })
     }
 
-    pub const fn pool(&self) -> PoolIdentity { self.pool }
-    pub const fn last_sequence(&self) -> u64 { self.last_sequence }
-    pub const fn is_complete(&self) -> bool { self.complete }
-    pub const fn is_destroyed(&self) -> bool { self.destroyed }
+    pub const fn pool(&self) -> PoolIdentity {
+        self.pool
+    }
+    pub const fn last_sequence(&self) -> u64 {
+        self.last_sequence
+    }
+    pub const fn is_complete(&self) -> bool {
+        self.complete
+    }
+    pub const fn is_destroyed(&self) -> bool {
+        self.destroyed
+    }
 
-    pub fn mappings(&self) -> &BTreeMap<LogicalPage, SlotLifetime> { &self.mappings }
-    pub fn snapshots(&self) -> &BTreeMap<u64, BTreeSet<SlotLifetime>> { &self.snapshots }
-    pub fn reusable(&self) -> &BTreeMap<SlotLifetime, ReuseKind> { &self.reusable }
+    pub fn mappings(&self) -> &BTreeMap<LogicalPage, SlotLifetime> {
+        &self.mappings
+    }
+    pub fn snapshots(&self) -> &BTreeMap<u64, BTreeSet<SlotLifetime>> {
+        &self.snapshots
+    }
+    pub fn reusable(&self) -> &BTreeMap<SlotLifetime, ReuseKind> {
+        &self.reusable
+    }
 
     /// Apply exactly the next committed event. Gaps fail closed until snapshot repair.
-    pub fn apply(&mut self, envelope: &PoolEventEnvelope) -> Result<ProjectionOutcome, ProjectionError> {
-        if envelope.pool != self.pool { return Err(ProjectionError::WrongPool); }
-        if envelope.sequence == 0 { return Err(ProjectionError::InvalidIdentity); }
-        if envelope.sequence <= self.last_sequence { return Ok(ProjectionOutcome::Duplicate); }
-        if !self.complete || self.destroyed { return Err(ProjectionError::Destroyed); }
+    pub fn apply(
+        &mut self,
+        envelope: &PoolEventEnvelope,
+    ) -> Result<ProjectionOutcome, ProjectionError> {
+        if envelope.pool != self.pool {
+            return Err(ProjectionError::WrongPool);
+        }
+        if envelope.sequence == 0 {
+            return Err(ProjectionError::InvalidIdentity);
+        }
+        if envelope.sequence <= self.last_sequence {
+            return Ok(ProjectionOutcome::Duplicate);
+        }
+        if !self.complete || self.destroyed {
+            return Err(ProjectionError::Destroyed);
+        }
         if envelope.sequence != self.last_sequence.saturating_add(1) {
             self.complete = false;
             return Ok(ProjectionOutcome::NeedsSnapshot);
@@ -149,11 +194,15 @@ impl PoolProjection {
 
         match &envelope.event {
             PoolEvent::SlotAcquired { slot } => {
-                if slot.pool != self.pool || slot.slot_generation == 0 { return Err(ProjectionError::InvalidIdentity); }
+                if slot.pool != self.pool || slot.slot_generation == 0 {
+                    return Err(ProjectionError::InvalidIdentity);
+                }
                 // A reused index must advance only after its previous lifetime was
                 // explicitly declared safe to reuse. Retire that old identity so stale
                 // mappings/events cannot keep referring to a recycled physical slot.
-                if let Some(previous_generation) = self.highest_slot_generation.get(&slot.slot_index).copied() {
+                if let Some(previous_generation) =
+                    self.highest_slot_generation.get(&slot.slot_index).copied()
+                {
                     if slot.slot_generation <= previous_generation {
                         return Err(ProjectionError::MappingConflict);
                     }
@@ -168,23 +217,41 @@ impl PoolProjection {
                     self.acquired.remove(&previous);
                     self.reusable.remove(&previous);
                 }
-                self.highest_slot_generation.insert(slot.slot_index, slot.slot_generation);
+                self.highest_slot_generation
+                    .insert(slot.slot_index, slot.slot_generation);
                 self.acquired.insert(*slot);
             }
             PoolEvent::PageMapped { page, slot } => {
-                if page.pool != self.pool || (slot.pool != self.pool || !self.acquired.contains(slot)) { return Err(ProjectionError::UnknownSlot); }
-                if self.mappings.get(page).is_some_and(|current| current != slot) {
+                if page.pool != self.pool
+                    || (slot.pool != self.pool || !self.acquired.contains(slot))
+                {
+                    return Err(ProjectionError::UnknownSlot);
+                }
+                if self
+                    .mappings
+                    .get(page)
+                    .is_some_and(|current| current != slot)
+                {
                     return Err(ProjectionError::MappingConflict);
                 }
                 self.mappings.insert(*page, *slot);
             }
             PoolEvent::PageUnmapped { page, prior } => {
-                if page.pool != self.pool || (prior.pool != self.pool || !self.acquired.contains(prior)) { return Err(ProjectionError::UnknownSlot); }
-                if self.mappings.get(page) != Some(prior) { return Err(ProjectionError::UnknownMapping); }
+                if page.pool != self.pool
+                    || (prior.pool != self.pool || !self.acquired.contains(prior))
+                {
+                    return Err(ProjectionError::UnknownSlot);
+                }
+                if self.mappings.get(page) != Some(prior) {
+                    return Err(ProjectionError::UnknownMapping);
+                }
                 self.mappings.remove(page);
             }
             PoolEvent::CopyOnWrite { page, old, new } => {
-                if page.pool != self.pool || (old.pool != self.pool || !self.acquired.contains(old)) || (new.pool != self.pool || !self.acquired.contains(new)) {
+                if page.pool != self.pool
+                    || (old.pool != self.pool || !self.acquired.contains(old))
+                    || (new.pool != self.pool || !self.acquired.contains(new))
+                {
                     return Err(ProjectionError::UnknownSlot);
                 }
                 if old == new || self.mappings.get(page) != Some(old) {
@@ -196,16 +263,27 @@ impl PoolProjection {
                 if *snapshot_id == 0 || self.snapshots.contains_key(snapshot_id) {
                     return Err(ProjectionError::MappingConflict);
                 }
-                if slots.iter().any(|slot| slot.pool != self.pool || !self.acquired.contains(slot)) { return Err(ProjectionError::UnknownSlot); }
-                self.snapshots.insert(*snapshot_id, slots.iter().copied().collect());
+                if slots
+                    .iter()
+                    .any(|slot| slot.pool != self.pool || !self.acquired.contains(slot))
+                {
+                    return Err(ProjectionError::UnknownSlot);
+                }
+                self.snapshots
+                    .insert(*snapshot_id, slots.iter().copied().collect());
             }
             PoolEvent::SnapshotReleased { snapshot_id } => {
-                if self.snapshots.remove(snapshot_id).is_none() { return Err(ProjectionError::UnknownSnapshot); }
+                if self.snapshots.remove(snapshot_id).is_none() {
+                    return Err(ProjectionError::UnknownSnapshot);
+                }
             }
             PoolEvent::SlotReusable { slot, kind } => {
-                if slot.pool != self.pool || !self.acquired.contains(slot) { return Err(ProjectionError::UnknownSlot); }
+                if slot.pool != self.pool || !self.acquired.contains(slot) {
+                    return Err(ProjectionError::UnknownSlot);
+                }
                 if self.mappings.values().any(|mapped| mapped == slot)
-                    || self.snapshots.values().any(|held| held.contains(slot)) {
+                    || self.snapshots.values().any(|held| held.contains(slot))
+                {
                     return Err(ProjectionError::SlotStillReferenced);
                 }
                 self.reusable.insert(*slot, *kind);
@@ -224,9 +302,14 @@ impl PoolProjection {
 
     /// Replace local state from a complete, internally consistent authoritative snapshot.
     pub fn reconcile(&mut self, snapshot: &PoolSnapshot) -> Result<(), ProjectionError> {
-        if snapshot.pool != self.pool { return Err(ProjectionError::WrongPool); }
-        if !snapshot.complete || snapshot.synchronization_uncertain || self.destroyed
-            || snapshot.through_sequence < self.last_sequence {
+        if snapshot.pool != self.pool {
+            return Err(ProjectionError::WrongPool);
+        }
+        if !snapshot.complete
+            || snapshot.synchronization_uncertain
+            || self.destroyed
+            || snapshot.through_sequence < self.last_sequence
+        {
             return Err(ProjectionError::InvalidSnapshot);
         }
         let mut acquired: BTreeSet<SlotLifetime> = BTreeSet::new();
@@ -275,12 +358,18 @@ impl PoolProjection {
             snapshots.insert(*id, slots.iter().copied().collect());
         }
         for (slot, kind) in &snapshot.reusable_slots {
-            if slot.pool != self.pool || slot.slot_generation == 0
+            if slot.pool != self.pool
+                || slot.slot_generation == 0
                 || mappings.values().any(|mapped| mapped == slot)
-                || snapshots.values().any(|held| held.contains(slot)
-                ) { return Err(ProjectionError::InvalidSnapshot); }
+                || snapshots.values().any(|held| held.contains(slot))
+            {
+                return Err(ProjectionError::InvalidSnapshot);
+            }
             acquired.insert(*slot);
-            highest_slot_generation.entry(slot.slot_index).and_modify(|g: &mut u64| *g = (*g).max(slot.slot_generation)).or_insert(slot.slot_generation);
+            highest_slot_generation
+                .entry(slot.slot_index)
+                .and_modify(|g: &mut u64| *g = (*g).max(slot.slot_generation))
+                .or_insert(slot.slot_generation);
             reusable.insert(*slot, *kind);
         }
 
@@ -299,23 +388,50 @@ impl PoolProjection {
 mod tests {
     use super::*;
 
-    fn pool() -> PoolIdentity { PoolIdentity { runtime_instance: 1, pool_id: 7, pool_generation: 3 } }
+    fn pool() -> PoolIdentity {
+        PoolIdentity {
+            runtime_instance: 1,
+            pool_id: 7,
+            pool_generation: 3,
+        }
+    }
     fn slot(index: u32, generation: u64) -> SlotLifetime {
-        SlotLifetime { pool: pool(), slot_index: index, slot_generation: generation }
+        SlotLifetime {
+            pool: pool(),
+            slot_index: index,
+            slot_generation: generation,
+        }
     }
     fn page(index: u64) -> LogicalPage {
-        LogicalPage { pool: pool(), virtual_buffer: 2, virtual_page: index }
+        LogicalPage {
+            pool: pool(),
+            virtual_buffer: 2,
+            virtual_page: index,
+        }
     }
     fn event(sequence: u64, event: PoolEvent) -> PoolEventEnvelope {
-        PoolEventEnvelope { pool: pool(), sequence, event }
+        PoolEventEnvelope {
+            pool: pool(),
+            sequence,
+            event,
+        }
     }
 
     #[test]
     fn slot_reuse_is_a_new_lifetime_and_never_aba_aliases() {
         let mut p = PoolProjection::new(pool()).unwrap();
-        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(4, 1) })).unwrap();
-        p.apply(&event(2, PoolEvent::SlotReusable { slot: slot(4, 1), kind: ReuseKind::PoolCapacityReusable })).unwrap();
-        p.apply(&event(3, PoolEvent::SlotAcquired { slot: slot(4, 2) })).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(4, 1) }))
+            .unwrap();
+        p.apply(&event(
+            2,
+            PoolEvent::SlotReusable {
+                slot: slot(4, 1),
+                kind: ReuseKind::PoolCapacityReusable,
+            },
+        ))
+        .unwrap();
+        p.apply(&event(3, PoolEvent::SlotAcquired { slot: slot(4, 2) }))
+            .unwrap();
         assert!(p.reusable().contains_key(&slot(4, 1)));
         assert!(!p.reusable().contains_key(&slot(4, 2)));
         assert_ne!(slot(4, 1), slot(4, 2));
@@ -324,7 +440,8 @@ mod tests {
     #[test]
     fn slot_generation_cannot_move_backwards_after_reuse() {
         let mut p = PoolProjection::new(pool()).unwrap();
-        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(4, 2) })).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(4, 2) }))
+            .unwrap();
         assert_eq!(
             p.apply(&event(2, PoolEvent::SlotAcquired { slot: slot(4, 1) })),
             Err(ProjectionError::MappingConflict)
@@ -334,20 +451,38 @@ mod tests {
     #[test]
     fn reacquisition_retires_the_previous_slot_lifetime() {
         let mut p = PoolProjection::new(pool()).unwrap();
-        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(4, 1) })).unwrap();
-        p.apply(&event(2, PoolEvent::SlotReusable {
-            slot: slot(4, 1),
-            kind: ReuseKind::PoolCapacityReusable,
-        })).unwrap();
-        p.apply(&event(3, PoolEvent::SlotAcquired { slot: slot(4, 2) })).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(4, 1) }))
+            .unwrap();
+        p.apply(&event(
+            2,
+            PoolEvent::SlotReusable {
+                slot: slot(4, 1),
+                kind: ReuseKind::PoolCapacityReusable,
+            },
+        ))
+        .unwrap();
+        p.apply(&event(3, PoolEvent::SlotAcquired { slot: slot(4, 2) }))
+            .unwrap();
 
         assert!(!p.reusable().contains_key(&slot(4, 1)));
         assert_eq!(
-            p.apply(&event(4, PoolEvent::PageMapped { page: page(0), slot: slot(4, 1) })),
+            p.apply(&event(
+                4,
+                PoolEvent::PageMapped {
+                    page: page(0),
+                    slot: slot(4, 1)
+                }
+            )),
             Err(ProjectionError::UnknownSlot)
         );
         assert_eq!(
-            p.apply(&event(4, PoolEvent::PageMapped { page: page(0), slot: slot(4, 2) })),
+            p.apply(&event(
+                4,
+                PoolEvent::PageMapped {
+                    page: page(0),
+                    slot: slot(4, 2)
+                }
+            )),
             Ok(ProjectionOutcome::Applied)
         );
     }
@@ -355,7 +490,8 @@ mod tests {
     #[test]
     fn slot_cannot_be_reacquired_before_safe_reuse_event() {
         let mut p = PoolProjection::new(pool()).unwrap();
-        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(4, 1) })).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(4, 1) }))
+            .unwrap();
         assert_eq!(
             p.apply(&event(2, PoolEvent::SlotAcquired { slot: slot(4, 2) })),
             Err(ProjectionError::SlotStillReferenced)
@@ -368,36 +504,63 @@ mod tests {
         let e = event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) });
         assert_eq!(p.apply(&e), Ok(ProjectionOutcome::Applied));
         assert_eq!(p.apply(&e), Ok(ProjectionOutcome::Duplicate));
-        assert_eq!(p.apply(&event(3, PoolEvent::SlotAcquired { slot: slot(2, 1) })), Ok(ProjectionOutcome::NeedsSnapshot));
+        assert_eq!(
+            p.apply(&event(3, PoolEvent::SlotAcquired { slot: slot(2, 1) })),
+            Ok(ProjectionOutcome::NeedsSnapshot)
+        );
         assert!(!p.is_complete());
     }
 
     #[test]
     fn snapshot_repair_restores_watermark_and_allows_only_following_events() {
         let mut p = PoolProjection::new(pool()).unwrap();
-        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) })).unwrap();
-        assert_eq!(p.apply(&event(3, PoolEvent::SlotAcquired { slot: slot(2, 1) })), Ok(ProjectionOutcome::NeedsSnapshot));
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) }))
+            .unwrap();
+        assert_eq!(
+            p.apply(&event(3, PoolEvent::SlotAcquired { slot: slot(2, 1) })),
+            Ok(ProjectionOutcome::NeedsSnapshot)
+        );
         p.reconcile(&PoolSnapshot {
-            pool: pool(), through_sequence: 5,
-            active_slots: vec![slot(2, 1)], mappings: vec![(page(0), slot(2, 1))],
-            retained_snapshots: vec![], reusable_slots: vec![],
-            complete: true, synchronization_uncertain: false,
-        }).unwrap();
+            pool: pool(),
+            through_sequence: 5,
+            active_slots: vec![slot(2, 1)],
+            mappings: vec![(page(0), slot(2, 1))],
+            retained_snapshots: vec![],
+            reusable_slots: vec![],
+            complete: true,
+            synchronization_uncertain: false,
+        })
+        .unwrap();
         assert_eq!(p.last_sequence(), 5);
         assert!(p.is_complete());
         assert_eq!(p.mappings().get(&page(0)), Some(&slot(2, 1)));
-        assert_eq!(p.apply(&event(6, PoolEvent::PageUnmapped { page: page(0), prior: slot(2, 1) })), Ok(ProjectionOutcome::Applied));
+        assert_eq!(
+            p.apply(&event(
+                6,
+                PoolEvent::PageUnmapped {
+                    page: page(0),
+                    prior: slot(2, 1)
+                }
+            )),
+            Ok(ProjectionOutcome::Applied)
+        );
     }
 
     #[test]
     fn stale_snapshot_watermark_cannot_roll_projection_back() {
         let mut p = PoolProjection::new(pool()).unwrap();
-        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) })).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) }))
+            .unwrap();
         assert_eq!(
             p.reconcile(&PoolSnapshot {
-                pool: pool(), through_sequence: 0, active_slots: vec![], mappings: vec![],
-                retained_snapshots: vec![], reusable_slots: vec![],
-                complete: true, synchronization_uncertain: false,
+                pool: pool(),
+                through_sequence: 0,
+                active_slots: vec![],
+                mappings: vec![],
+                retained_snapshots: vec![],
+                reusable_slots: vec![],
+                complete: true,
+                synchronization_uncertain: false,
             }),
             Err(ProjectionError::InvalidSnapshot)
         );
@@ -406,25 +569,97 @@ mod tests {
     #[test]
     fn cow_preserves_old_slot_for_snapshot_and_maps_new_slot() {
         let mut p = PoolProjection::new(pool()).unwrap();
-        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) })).unwrap();
-        p.apply(&event(2, PoolEvent::SlotAcquired { slot: slot(2, 1) })).unwrap();
-        p.apply(&event(3, PoolEvent::PageMapped { page: page(0), slot: slot(1, 1) })).unwrap();
-        p.apply(&event(4, PoolEvent::SnapshotRetained { snapshot_id: 9, slots: vec![slot(1, 1)] })).unwrap();
-        p.apply(&event(5, PoolEvent::CopyOnWrite { page: page(0), old: slot(1, 1), new: slot(2, 1) })).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) }))
+            .unwrap();
+        p.apply(&event(2, PoolEvent::SlotAcquired { slot: slot(2, 1) }))
+            .unwrap();
+        p.apply(&event(
+            3,
+            PoolEvent::PageMapped {
+                page: page(0),
+                slot: slot(1, 1),
+            },
+        ))
+        .unwrap();
+        p.apply(&event(
+            4,
+            PoolEvent::SnapshotRetained {
+                snapshot_id: 9,
+                slots: vec![slot(1, 1)],
+            },
+        ))
+        .unwrap();
+        p.apply(&event(
+            5,
+            PoolEvent::CopyOnWrite {
+                page: page(0),
+                old: slot(1, 1),
+                new: slot(2, 1),
+            },
+        ))
+        .unwrap();
         assert_eq!(p.mappings().get(&page(0)), Some(&slot(2, 1)));
-        assert!(!p.apply(&event(6, PoolEvent::SlotReusable { slot: slot(1, 1), kind: ReuseKind::PoolCapacityReusable })).is_ok());
-        p.apply(&event(6, PoolEvent::SnapshotReleased { snapshot_id: 9 })).unwrap();
-        p.apply(&event(7, PoolEvent::SlotReusable { slot: slot(1, 1), kind: ReuseKind::PoolCapacityReusable })).unwrap();
+        assert!(
+            !p.apply(&event(
+                6,
+                PoolEvent::SlotReusable {
+                    slot: slot(1, 1),
+                    kind: ReuseKind::PoolCapacityReusable
+                }
+            ))
+            .is_ok()
+        );
+        p.apply(&event(6, PoolEvent::SnapshotReleased { snapshot_id: 9 }))
+            .unwrap();
+        p.apply(&event(
+            7,
+            PoolEvent::SlotReusable {
+                slot: slot(1, 1),
+                kind: ReuseKind::PoolCapacityReusable,
+            },
+        ))
+        .unwrap();
     }
 
     #[test]
     fn multiple_logical_pages_can_reference_one_physical_lifetime() {
         let mut p = PoolProjection::new(pool()).unwrap();
-        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) })).unwrap();
-        p.apply(&event(2, PoolEvent::PageMapped { page: page(0), slot: slot(1, 1) })).unwrap();
-        p.apply(&event(3, PoolEvent::PageMapped { page: page(1), slot: slot(1, 1) })).unwrap();
-        p.apply(&event(4, PoolEvent::PageUnmapped { page: page(0), prior: slot(1, 1) })).unwrap();
-        assert!(p.apply(&event(5, PoolEvent::SlotReusable { slot: slot(1, 1), kind: ReuseKind::PoolCapacityReusable })).is_err());
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) }))
+            .unwrap();
+        p.apply(&event(
+            2,
+            PoolEvent::PageMapped {
+                page: page(0),
+                slot: slot(1, 1),
+            },
+        ))
+        .unwrap();
+        p.apply(&event(
+            3,
+            PoolEvent::PageMapped {
+                page: page(1),
+                slot: slot(1, 1),
+            },
+        ))
+        .unwrap();
+        p.apply(&event(
+            4,
+            PoolEvent::PageUnmapped {
+                page: page(0),
+                prior: slot(1, 1),
+            },
+        ))
+        .unwrap();
+        assert!(
+            p.apply(&event(
+                5,
+                PoolEvent::SlotReusable {
+                    slot: slot(1, 1),
+                    kind: ReuseKind::PoolCapacityReusable
+                }
+            ))
+            .is_err()
+        );
     }
 
     #[test]
@@ -432,13 +667,25 @@ mod tests {
         let mut p = PoolProjection::new(pool()).unwrap();
         p.apply(&event(1, PoolEvent::PoolDestroyed)).unwrap();
         assert!(p.is_destroyed());
-        assert!(p.apply(&event(2, PoolEvent::SlotAcquired { slot: slot(1, 2) })).is_err());
+        assert!(
+            p.apply(&event(2, PoolEvent::SlotAcquired { slot: slot(1, 2) }))
+                .is_err()
+        );
 
         let mut q = PoolProjection::new(pool()).unwrap();
-        assert_eq!(q.reconcile(&PoolSnapshot {
-            pool: pool(), through_sequence: 0, active_slots: vec![], mappings: vec![], retained_snapshots: vec![],
-            reusable_slots: vec![], complete: true, synchronization_uncertain: true,
-        }), Err(ProjectionError::InvalidSnapshot));
+        assert_eq!(
+            q.reconcile(&PoolSnapshot {
+                pool: pool(),
+                through_sequence: 0,
+                active_slots: vec![],
+                mappings: vec![],
+                retained_snapshots: vec![],
+                reusable_slots: vec![],
+                complete: true,
+                synchronization_uncertain: true,
+            }),
+            Err(ProjectionError::InvalidSnapshot)
+        );
     }
 
     #[test]
@@ -454,7 +701,10 @@ mod tests {
             complete: true,
             synchronization_uncertain: false,
         };
-        assert_eq!(p.reconcile(&snapshot), Err(ProjectionError::InvalidSnapshot));
+        assert_eq!(
+            p.reconcile(&snapshot),
+            Err(ProjectionError::InvalidSnapshot)
+        );
         assert_eq!(p.last_sequence(), 0);
         assert!(p.is_complete());
     }
@@ -462,8 +712,19 @@ mod tests {
     #[test]
     fn pool_capacity_reuse_is_not_backing_release() {
         let mut p = PoolProjection::new(pool()).unwrap();
-        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) })).unwrap();
-        p.apply(&event(2, PoolEvent::SlotReusable { slot: slot(1, 1), kind: ReuseKind::PoolCapacityReusable })).unwrap();
-        assert_eq!(p.reusable().get(&slot(1, 1)), Some(&ReuseKind::PoolCapacityReusable));
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) }))
+            .unwrap();
+        p.apply(&event(
+            2,
+            PoolEvent::SlotReusable {
+                slot: slot(1, 1),
+                kind: ReuseKind::PoolCapacityReusable,
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            p.reusable().get(&slot(1, 1)),
+            Some(&ReuseKind::PoolCapacityReusable)
+        );
     }
 }
