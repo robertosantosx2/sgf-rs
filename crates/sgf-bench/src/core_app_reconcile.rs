@@ -1,7 +1,7 @@
 //! Generation-fenced reconciliation of read-only CoRE residency snapshots.
 //!
 //! This projection is deliberately separate from TieredCache: it tracks exact physical
- //! replicas but does not allocate, transfer, promote, or evict any physical storage.
+//! replicas but does not allocate, transfer, promote, or evict any physical storage.
 
 use std::collections::{BTreeMap, BTreeSet};
 
