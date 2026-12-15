@@ -645,4 +645,58 @@ mod tests {
             }
         ));
     }
+    #[test]
+    fn proposal_envelopes_and_processor_responses_preserve_correlation() {
+        let key = block(8);
+        let copy = location(80, 7);
+        let mut request = proposal(12, key, copy.clone());
+        request.proposal_id = 771;
+
+        let requested = request.request_envelope(13);
+        assert_eq!(requested.sequence, 13);
+        assert_eq!(requested.arena_generation, 7);
+        assert_eq!(
+            requested.event,
+            sgf_cache::RuntimeEvent::EvictionProposalRequested {
+                proposal_id: 771,
+                observed_sequence: 12,
+                block: key,
+                location: copy.clone(),
+            }
+        );
+        let committed = request.commit_confirmed_envelope(14);
+        assert_eq!(
+            committed.event,
+            sgf_cache::RuntimeEvent::EvictionCommitConfirmed {
+                proposal_id: 771,
+                observed_sequence: 12,
+                block: key,
+                location: copy.clone(),
+            }
+        );
+
+        let response = CoreReplicaEvictionResponse::from_processor_response(
+            sgf_cache::CorrelatedEvictionResponse::Committed {
+                proposal_id: 771,
+                generation: 7,
+                sequence: 14,
+                block: key,
+                location: copy.clone(),
+            },
+        );
+        assert_eq!(
+            response,
+            CoreReplicaEvictionResponse::Committed {
+                proposal_id: 771,
+                operation: CoreReplicaLifecycleOperation {
+                    arena_generation: 7,
+                    sequence: 14,
+                    block: key,
+                    location: copy,
+                    kind: CoreReplicaLifecycleKind::Retire,
+                },
+            }
+        );
+    }
+
 }
