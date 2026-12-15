@@ -209,3 +209,13 @@ This is a source-level freshness check, not a complete re-audit of every TensorF
 - [Paged-KV source at the checked pin](https://github.com/ashhart/TensorFold/blob/b1beef3946a03f14751eefc2614789fbd388b3b8/engines/vulkan_tf/src/paged_kv.zig)
 - [DMA lifetime source at the checked pin](https://github.com/ashhart/TensorFold/blob/b1beef3946a03f14751eefc2614789fbd388b3b8/engines/vulkan_tf/src/gpu_dma_lifetime.zig)
 - [Public Vulkan C ABI at the checked pin](https://github.com/ashhart/TensorFold/blob/b1beef3946a03f14751eefc2614789fbd388b3b8/engines/vulkan_tf/include/vulkan_tf.h)
+
+## 12. SGF-side projection prototype
+
+The draft branch now contains `crates/sgf-cache/src/tensorfold_projection.rs`, a host-only projection model that deliberately does not depend on a TensorFold API or mutate engine state.
+
+It uses lossless composite identities for pool generations, physical slot lifetimes and logical virtual pages. It fences slot-index reuse with a strictly increasing lifetime generation, applies only contiguous per-pool events, treats duplicate sequence delivery as idempotent, and marks the projection incomplete on a sequence gap. Recovery requires a complete authoritative snapshot with a through-sequence watermark; uncertain or incomplete snapshots are rejected.
+
+The prototype also models mapping/unmapping, COW, snapshot-held slot lifetimes, multiple logical mappings to one physical lifetime, and the distinction between pool-capacity reuse and backing release. It does not yet adapt these identities into `ReplicaLocation`: the existing enum cannot encode the full TensorFold identity without a deliberate type extension.
+
+This is a draft implementation and its tests have **not** been executed in CI or on the MSI. It is not a live adapter, does not establish Vulkan synchronization safety, and must not be interpreted as upstream API acceptance.
