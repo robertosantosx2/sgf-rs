@@ -154,9 +154,7 @@ impl CoreReplicaResidencyState {
             Some(current) => snapshot.arena_generation > current,
             None => true,
         };
-        if !generation_changed
-            && let Some(current) = self.last_sequence
-        {
+        if !generation_changed && let Some(current) = self.last_sequence {
             if snapshot.observed_at_sequence < current {
                 return Err(CoreReplicaResidencyError::StaleSequence {
                     current,
@@ -170,9 +168,7 @@ impl CoreReplicaResidencyState {
                         ..Default::default()
                     });
                 }
-                return Err(CoreReplicaResidencyError::ConflictingSequence {
-                    sequence: current,
-                });
+                return Err(CoreReplicaResidencyError::ConflictingSequence { sequence: current });
             }
         }
 
@@ -233,9 +229,7 @@ impl CoreReplicaResidencyState {
             Some(current) => operation.arena_generation > current,
             None => true,
         };
-        if !generation_changed
-            && let Some(current) = self.last_sequence
-        {
+        if !generation_changed && let Some(current) = self.last_sequence {
             if operation.sequence < current {
                 return Err(CoreReplicaResidencyError::StaleSequence {
                     current,
@@ -246,9 +240,7 @@ impl CoreReplicaResidencyState {
                 if self.last_operation.as_ref() == Some(operation) {
                     return Ok(CoreResidencyEventOutcome::Idempotent);
                 }
-                return Err(CoreReplicaResidencyError::ConflictingSequence {
-                    sequence: current,
-                });
+                return Err(CoreReplicaResidencyError::ConflictingSequence { sequence: current });
             }
         }
         if generation_changed {
