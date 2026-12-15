@@ -6,6 +6,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::{LogicalBlockId, ReplicaLocation};
+
 /// Identity of one pool construction. Recreating a pool requires a new generation.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct PoolIdentity {
@@ -130,6 +132,10 @@ pub enum ProjectionError {
     UnknownSnapshot,
     SlotStillReferenced,
     SlotUnavailable,
+    IncompleteProjection,
+    InvalidArenaGeneration,
+    UnresolvedLogicalPage,
+    PhysicalIdentityConflict,
     Destroyed,
 }
 
@@ -418,6 +424,114 @@ impl PoolProjection {
         self.complete = true;
         Ok(())
     }
+}
+
+/// Identifies which immutable content version a logical page represents.
+///
+/// A page in the active page table may have diverged from the same page retained by a
+/// snapshot after copy-on-write. The snapshot ID is therefore part of the resolver key.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct PageVersion {
+    /// None denotes the current active mapping; Some(id) denotes a retained snapshot.
+    pub snapshot_id: Option<u64>,
+    pub page: LogicalPage,
+}
+
+/// Build a lossless, read-only view of TensorFold physical replicas for CoRE.
+///
+/// The caller supplies canonical SGF block identities separately for each active or
+/// snapshot page version. This is intentional: a TensorFold virtual page address is not
+/// itself a content digest, and COW can make the active and snapshot versions differ.
+///
+/// The returned set contains one entry per distinct logical-block/physical-replica pair.
+/// Multiple replicas of one block are preserved. No directory or engine state is mutated.
+pub fn project_core_replicas(
+    projection: &PoolProjection,
+    arena_generation: u64,
+    logical_blocks: &BTreeMap<PageVersion, LogicalBlockId>,
+) -> Result<BTreeSet<(LogicalBlockId, ReplicaLocation)>, ProjectionError> {
+    if !projection.is_complete() || projection.is_destroyed() {
+        return Err(ProjectionError::IncompleteProjection);
+    }
+    if arena_generation == 0 {
+        return Err(ProjectionError::InvalidArenaGeneration);
+    }
+
+    fn insert_replica(
+        projection: &PoolProjection,
+        arena_generation: u64,
+        logical_blocks: &BTreeMap<PageVersion, LogicalBlockId>,
+        version: PageVersion,
+        slot: SlotLifetime,
+        replicas: &mut BTreeSet<(LogicalBlockId, ReplicaLocation)>,
+        physical_owners: &mut BTreeMap<ReplicaLocation, LogicalBlockId>,
+    ) -> Result<(), ProjectionError> {
+        if version.page.pool != projection.pool() || slot.pool != projection.pool() {
+            return Err(ProjectionError::WrongPool);
+        }
+        if !projection.acquired.contains(&slot) {
+            return Err(ProjectionError::UnknownSlot);
+        }
+        if projection.reusable.contains_key(&slot) {
+            return Err(ProjectionError::SlotUnavailable);
+        }
+        let block = *logical_blocks
+            .get(&version)
+            .ok_or(ProjectionError::UnresolvedLogicalPage)?;
+        let location = ReplicaLocation::TensorFoldVulkan {
+            runtime_instance: slot.pool.runtime_instance,
+            arena_generation,
+            pool_id: slot.pool.pool_id,
+            pool_generation: slot.pool.pool_generation,
+            slot_index: slot.slot_index,
+            slot_generation: slot.slot_generation,
+        };
+        if physical_owners
+            .get(&location)
+            .is_some_and(|owner| *owner != block)
+        {
+            return Err(ProjectionError::PhysicalIdentityConflict);
+        }
+        physical_owners.insert(location.clone(), block);
+        replicas.insert((block, location));
+        Ok(())
+    }
+
+    let mut replicas = BTreeSet::new();
+    let mut physical_owners = BTreeMap::new();
+
+    for (page, slot) in &projection.mappings {
+        insert_replica(
+            projection,
+            arena_generation,
+            logical_blocks,
+            PageVersion {
+                snapshot_id: None,
+                page: *page,
+            },
+            *slot,
+            &mut replicas,
+            &mut physical_owners,
+        )?;
+    }
+    for (snapshot_id, mappings) in &projection.snapshots {
+        for (page, slot) in mappings {
+            insert_replica(
+                projection,
+                arena_generation,
+                logical_blocks,
+                PageVersion {
+                    snapshot_id: Some(*snapshot_id),
+                    page: *page,
+                },
+                *slot,
+                &mut replicas,
+                &mut physical_owners,
+            )?;
+        }
+    }
+
+    Ok(replicas)
 }
 
 #[cfg(test)]
