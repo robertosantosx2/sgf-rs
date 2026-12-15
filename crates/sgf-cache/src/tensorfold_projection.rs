@@ -183,14 +183,14 @@ impl PoolProjection {
                 if *snapshot_id == 0 || self.snapshots.contains_key(snapshot_id) {
                     return Err(ProjectionError::MappingConflict);
                 }
-                if slots.iter().any(|slot| !slot_is_known(slot)) { return Err(ProjectionError::UnknownSlot); }
+                if slots.iter().any(|slot| slot.pool != self.pool || !self.acquired.contains(slot)) { return Err(ProjectionError::UnknownSlot); }
                 self.snapshots.insert(*snapshot_id, slots.iter().copied().collect());
             }
             PoolEvent::SnapshotReleased { snapshot_id } => {
                 if self.snapshots.remove(snapshot_id).is_none() { return Err(ProjectionError::UnknownSnapshot); }
             }
             PoolEvent::SlotReusable { slot, kind } => {
-                if !slot_is_known(slot) { return Err(ProjectionError::UnknownSlot); }
+                if slot.pool != self.pool || !self.acquired.contains(slot) { return Err(ProjectionError::UnknownSlot); }
                 if self.mappings.values().any(|mapped| mapped == slot)
                     || self.snapshots.values().any(|held| held.contains(slot)) {
                     return Err(ProjectionError::SlotStillReferenced);
