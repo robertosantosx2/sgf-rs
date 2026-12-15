@@ -48,10 +48,7 @@ impl std::fmt::Display for CoreReplicaEvictionError {
                 formatter,
                 "eviction proposal sequence {observed} does not match current sequence {current}"
             ),
-            Self::GenerationMismatch {
-                proposal,
-                location,
-            } => write!(
+            Self::GenerationMismatch { proposal, location } => write!(
                 formatter,
                 "proposal generation {proposal} does not match replica location generation {location}"
             ),
