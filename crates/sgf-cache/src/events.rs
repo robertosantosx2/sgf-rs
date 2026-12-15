@@ -455,5 +455,4 @@ mod tests {
             Err(EventError::InvalidIdentifier)
         );
     }
-
 }
