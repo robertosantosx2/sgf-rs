@@ -71,7 +71,12 @@ impl CoreResidencySnapshot {
             .generation()
             .ok_or(CoreResidencyObservationError::RuntimeNotStarted)?;
         let observed_at_sequence = processor.last_sequence();
-        let observed_blocks = blocks.iter().copied().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>();
+        let observed_blocks = blocks
+            .iter()
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>();
         let mut replicas = Vec::new();
         for block in &observed_blocks {
             replicas.extend(processor.replicas_for(block).into_iter().map(|location| {
@@ -166,7 +171,7 @@ mod tests {
             ))
             .expect("runtime starts");
 
-        let initial = CoreResidencySnapshot::capture(&processor, &[block()])
+        let initial = CoreResidencySnapshot::capture(&processor, &[block(), block()])
             .expect("started runtime can be observed");
         assert_eq!(initial.arena_generation, 9);
         assert_eq!(initial.observed_at_sequence, 1);
@@ -175,7 +180,7 @@ mod tests {
 
         let invalid = processor.apply(&EventEnvelope::new(1, 9, RuntimeEvent::RuntimeStopped));
         assert!(invalid.is_err());
-        let after_rejection = CoreResidencySnapshot::capture(&processor, &[block()])
+        let after_rejection = CoreResidencySnapshot::capture(&processor, &[block(), block()])
             .expect("runtime remains observable after rejected event");
         assert_eq!(after_rejection.observed_at_sequence, 1);
         assert_eq!(after_rejection.observed_blocks, vec![block()]);
