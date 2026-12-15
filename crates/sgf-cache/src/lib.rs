@@ -7,6 +7,14 @@ pub use event_replay::{
     RuntimeEventProcessor,
 };
 pub mod events;
+pub mod tensorfold_projection;
+pub use tensorfold_projection::{
+    LogicalPage as TensorFoldLogicalPage, PoolEvent as TensorFoldPoolEvent,
+    PoolEventEnvelope as TensorFoldPoolEventEnvelope, PoolIdentity as TensorFoldPoolIdentity,
+    PoolProjection as TensorFoldPoolProjection, PoolSnapshot as TensorFoldPoolSnapshot,
+    ProjectionError as TensorFoldProjectionError, ProjectionOutcome as TensorFoldProjectionOutcome,
+    ReuseKind as TensorFoldReuseKind, SlotLifetime as TensorFoldSlotLifetime,
+};
 pub mod identity;
 pub use events::{EVENT_PROTOCOL_VERSION, EventEnvelope, EventError, RuntimeEvent};
 pub use identity::{
