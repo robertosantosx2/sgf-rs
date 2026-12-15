@@ -628,7 +628,7 @@ mod tests {
     fn manifest() -> crate::CompatibilityManifest {
         crate::CompatibilityManifest {
             engine: "test-engine".into(),
-            runtime_abi: "event-v1".into(),
+            runtime_abi: "event-v2".into(),
             runtime_build: "build-1".into(),
             model_fingerprint: "model".into(),
             model_config_fingerprint: "config".into(),
