@@ -117,14 +117,14 @@ For each engine/model configuration:
 
 CI for SGF-RS validates the Rust policy and fixtures. It does not validate any of the three native engines. Native integration requires separate engine-side CI and target-runtime evidence.
 
-## 9. Selected concrete engine: TensorFold Vulkan
-
-The first engine target is upstream [ashhart/TensorFold](https://github.com/ashhart/TensorFold), specifically its Vulkan paged-KV path. See [the pinned source audit and staged adapter plan](TENSORFOLD-VULKAN-ADAPTER-AUDIT.md). The first implementation gate is read-only page lifecycle instrumentation owned by TensorFold; SGF must not call the private pool allocator or claim physical eviction through the current C ABI.
-
 ## 8. CoRE physical-eviction adapter boundary
 
 The correlated APP-to-CoRE eviction event contract is specified separately in [CoRE engine-adapter boundary](CORE-ENGINE-ADAPTER-CONTRACT.md). It defines the required proposal, atomic native revalidation/reclaim, authoritative confirmation, retry and conformance-test semantics. It remains a design contract: no production engine adapter, process transport or allocator integration is implemented by that document.
 
+
+## 9. Selected concrete engine: TensorFold Vulkan
+
+The first engine target is upstream [ashhart/TensorFold](https://github.com/ashhart/TensorFold), specifically its Vulkan paged-KV path. See [the pinned source audit and staged adapter plan](TENSORFOLD-VULKAN-ADAPTER-AUDIT.md). The first implementation gate is read-only page lifecycle instrumentation owned by TensorFold; SGF must not call the private pool allocator or claim physical eviction through the current C ABI.
 ## 10. Implementation sequence
 
 1. Freeze this engine-neutral contract and the three adapter maps.
