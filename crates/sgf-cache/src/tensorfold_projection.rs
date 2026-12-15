@@ -226,9 +226,7 @@ impl PoolProjection {
                 self.acquired.insert(*slot);
             }
             PoolEvent::PageMapped { page, slot } => {
-                if page.pool != self.pool
-                    || slot.pool != self.pool
-                    || !self.acquired.contains(slot)
+                if page.pool != self.pool || slot.pool != self.pool || !self.acquired.contains(slot)
                 {
                     return Err(ProjectionError::UnknownSlot);
                 }
