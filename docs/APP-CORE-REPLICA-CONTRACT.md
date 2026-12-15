@@ -107,6 +107,24 @@ directory confirms that its final physical replica is gone.
 No API in this contract performs tensor movement, memory allocation, DMA, transfer, or
 live synchronization with an external runtime.
 
+## APP eviction proposal boundary
+
+APP may submit a read-only proposal containing the observed arena generation, the exact
+shared CoRE sequence, the complete logical block identity, and one exact physical
+replica location. `CoreReplicaResidencyState::validate_eviction_proposal` accepts the
+proposal only when all four values still match the current projection and the exact
+logical/physical pair is resident.
+
+A successful validation is only a point-in-time policy check. It does not reserve,
+unpin, retire, or evict the replica, and it does not mutate the APP residency projection.
+CoRE/allocator must independently revalidate pins and physical constraints when handling
+the request, then publish the authoritative committed lifecycle event. Any intervening
+CoRE event makes the proposal stale because its observed sequence no longer matches.
+
+This deliberately leaves policy ranking and physical execution separate: APP identifies
+the exact replica it prefers to reclaim; CoRE retains authority to accept or reject the
+physical operation.
+
 ## Implementation gates
 
 Before connecting this contract to `TieredCache` or an allocator:
@@ -120,8 +138,10 @@ Before connecting this contract to `TieredCache` or an allocator:
 - [x] test two replicas for one block, retiring one while retaining the other, duplicate
   publication/retirement, conflicting sequence, stale sequence, stale generation,
   generation rollover, and failed-operation non-mutation;
-- define how logical APP eviction candidates map to physical replica selection without
-  weakening CoRE pin/transfer fencing;
+- [x] define a read-only proposal carrying exact logical/physical identity and the
+  observed generation/sequence, rejecting stale or nonresident targets without mutation;
+- keep policy ranking separate from allocator execution; CoRE must revalidate pins and
+  commit the physical operation before APP residency changes;
 - keep the existing `u64` simulator API explicitly synthetic until a lossless identity
   adapter is designed.
 
