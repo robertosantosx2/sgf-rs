@@ -1153,7 +1153,10 @@ mod tests {
             committed,
             CorrelatedEvictionResponse::Committed {
                 proposal_id: 7001,
+                generation: 9,
                 sequence: 3,
+                block: id,
+                location: location.clone(),
             }
         );
         assert!(!processor.contains_replica(&id, &location));
