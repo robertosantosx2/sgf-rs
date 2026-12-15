@@ -143,7 +143,6 @@ impl PoolProjection {
             return Ok(ProjectionOutcome::NeedsSnapshot);
         }
 
-        let slot_is_known = |slot: &SlotLifetime| slot.pool == self.pool && self.acquired.contains(slot);
         match &envelope.event {
             PoolEvent::SlotAcquired { slot } => {
                 if slot.pool != self.pool || slot.slot_generation == 0 { return Err(ProjectionError::InvalidIdentity); }
@@ -155,19 +154,19 @@ impl PoolProjection {
                 self.reusable.remove(slot);
             }
             PoolEvent::PageMapped { page, slot } => {
-                if page.pool != self.pool || !slot_is_known(slot) { return Err(ProjectionError::UnknownSlot); }
+                if page.pool != self.pool || (slot.pool != self.pool || !self.acquired.contains(slot)) { return Err(ProjectionError::UnknownSlot); }
                 if self.mappings.get(page).is_some_and(|current| current != slot) {
                     return Err(ProjectionError::MappingConflict);
                 }
                 self.mappings.insert(*page, *slot);
             }
             PoolEvent::PageUnmapped { page, prior } => {
-                if page.pool != self.pool || !slot_is_known(prior) { return Err(ProjectionError::UnknownSlot); }
+                if page.pool != self.pool || (prior.pool != self.pool || !self.acquired.contains(prior)) { return Err(ProjectionError::UnknownSlot); }
                 if self.mappings.get(page) != Some(prior) { return Err(ProjectionError::UnknownMapping); }
                 self.mappings.remove(page);
             }
             PoolEvent::CopyOnWrite { page, old, new } => {
-                if page.pool != self.pool || !slot_is_known(old) || !slot_is_known(new) {
+                if page.pool != self.pool || (old.pool != self.pool || !self.acquired.contains(old)) || (new.pool != self.pool || !self.acquired.contains(new)) {
                     return Err(ProjectionError::UnknownSlot);
                 }
                 if old == new || self.mappings.get(page) != Some(old) {
