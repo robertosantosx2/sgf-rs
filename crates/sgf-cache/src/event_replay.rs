@@ -337,6 +337,14 @@ impl RuntimeEventProcessor {
         self.generation
     }
 
+    /// Returns the sequence of the latest successfully applied event.
+    ///
+    /// The value is reset to zero when the runtime stops.
+    #[must_use]
+    pub const fn last_sequence(&self) -> u64 {
+        self.last_sequence
+    }
+
     /// Returns whether a logical block currently has a registered physical replica.
     #[must_use]
     pub fn contains_replica(&self, block: &LogicalBlockId, location: &ReplicaLocation) -> bool {
