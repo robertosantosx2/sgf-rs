@@ -60,7 +60,10 @@ pub enum PoolEvent {
     },
     SnapshotRetained {
         snapshot_id: u64,
-        slots: Vec<SlotLifetime>,
+        mappings: Vec<(LogicalPage, SlotLifetime)>,
+    },
+    SnapshotRestored {
+        snapshot_id: u64,
     },
     SnapshotReleased {
         snapshot_id: u64,
@@ -334,7 +337,7 @@ impl PoolProjection {
         let mut acquired: BTreeSet<SlotLifetime> = BTreeSet::new();
         let mut highest_slot_generation: BTreeMap<u32, u64> = BTreeMap::new();
         let mut mappings: BTreeMap<LogicalPage, SlotLifetime> = BTreeMap::new();
-        let mut snapshots: BTreeMap<u64, BTreeSet<SlotLifetime>> = BTreeMap::new();
+        let mut snapshots: BTreeMap<u64, BTreeMap<LogicalPage, SlotLifetime>> = BTreeMap::new();
         let mut reusable: BTreeMap<SlotLifetime, ReuseKind> = BTreeMap::new();
 
         // A physical slot index can have only one live lifetime in an authoritative
