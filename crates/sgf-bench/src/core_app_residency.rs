@@ -14,7 +14,7 @@ pub struct CoreReplicaObservation {
     pub location: ReplicaLocation,
     /// Active CoRE arena generation at observation time.
     pub arena_generation: u64,
-    /// Event sequence supplied by the caller for deterministic ordering.
+    /// Latest successfully applied CoRE event sequence at capture time.
     pub observed_at_sequence: u64,
 }
 
@@ -34,17 +34,12 @@ pub struct CoreResidencySnapshot {
 pub enum CoreResidencyObservationError {
     /// The CoRE processor has not accepted RuntimeStarted.
     RuntimeNotStarted,
-    /// The supplied sequence is zero.
-    ZeroObservationSequence,
 }
 
 impl std::fmt::Display for CoreResidencyObservationError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::RuntimeNotStarted => formatter.write_str("CoRE runtime is not started"),
-            Self::ZeroObservationSequence => {
-                formatter.write_str("observation sequence must be non-zero")
-            }
         }
     }
 }
@@ -54,23 +49,21 @@ impl std::error::Error for CoreResidencyObservationError {}
 impl CoreResidencySnapshot {
     /// Captures exact confirmed replicas for the requested logical blocks.
     ///
-    /// The caller must pass the sequence of the latest successfully applied event.
-    /// This is a read-only projection: it performs no APP allocation, eviction, or transfer.
+    /// The sequence is read from CoRE itself, so callers cannot label a snapshot with
+    /// an event that was never successfully applied. This is a read-only projection:
+    /// it performs no APP allocation, eviction, or transfer.
     ///
     /// # Errors
     ///
-    /// Returns an error when CoRE has not started or the observation sequence is zero.
+    /// Returns an error when CoRE has not started.
     pub fn capture(
         processor: &RuntimeEventProcessor,
         blocks: &[LogicalBlockId],
-        observed_at_sequence: u64,
     ) -> Result<Self, CoreResidencyObservationError> {
-        if observed_at_sequence == 0 {
-            return Err(CoreResidencyObservationError::ZeroObservationSequence);
-        }
         let arena_generation = processor
             .generation()
             .ok_or(CoreResidencyObservationError::RuntimeNotStarted)?;
+        let observed_at_sequence = processor.last_sequence();
         let mut replicas = Vec::new();
         for block in blocks {
             replicas.extend(processor.replicas_for(block).into_iter().map(|location| {
@@ -92,5 +85,92 @@ impl CoreResidencySnapshot {
             observed_at_sequence,
             replicas,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sgf_cache::{
+        CompatibilityManifest, Digest, EventEnvelope, NamespaceDigest, Parallelism, RuntimeEvent,
+    };
+
+    fn manifest() -> CompatibilityManifest {
+        CompatibilityManifest {
+            engine: "test-engine".into(),
+            runtime_abi: "event-v1".into(),
+            runtime_build: "build-1".into(),
+            model_fingerprint: "model".into(),
+            model_config_fingerprint: "config".into(),
+            tokenizer_fingerprint: "tokenizer".into(),
+            template_fingerprint: "template".into(),
+            execution_fingerprint: "default".into(),
+            layer_layout_fingerprint: "layers".into(),
+            kv_dtype: "bf16".into(),
+            kv_layout: "paged".into(),
+            kv_strides: vec![1],
+            block_tokens: 16,
+            head_geometry_fingerprint: "gqa".into(),
+            rope_fingerprint: "rope".into(),
+            attention_semantics_fingerprint: "causal".into(),
+            multimodal_fingerprint: "none".into(),
+            backend_fingerprint: "cpu".into(),
+            tenant_scope: "tenant-a".into(),
+            arena_generation: 9,
+            parallelism: Parallelism {
+                tensor: 1,
+                pipeline: 1,
+                data: 1,
+                tensor_rank: 0,
+                pipeline_rank: 0,
+                data_rank: 0,
+            },
+        }
+    }
+
+    fn block() -> LogicalBlockId {
+        LogicalBlockId {
+            namespace: NamespaceDigest(Digest([1; 32])),
+            prefix_digest: Digest([2; 32]),
+        }
+    }
+
+    #[test]
+    fn capture_rejects_an_unstarted_runtime() {
+        let processor = RuntimeEventProcessor::new();
+        assert_eq!(
+            CoreResidencySnapshot::capture(&processor, &[block()]),
+            Err(CoreResidencyObservationError::RuntimeNotStarted)
+        );
+    }
+
+    #[test]
+    fn capture_uses_latest_successfully_applied_event_sequence() {
+        let mut processor = RuntimeEventProcessor::new();
+        processor
+            .apply(&EventEnvelope::new(
+                1,
+                9,
+                RuntimeEvent::RuntimeStarted {
+                    manifest: manifest(),
+                },
+            ))
+            .expect("runtime starts");
+
+        let initial = CoreResidencySnapshot::capture(&processor, &[block()])
+            .expect("started runtime can be observed");
+        assert_eq!(initial.arena_generation, 9);
+        assert_eq!(initial.observed_at_sequence, 1);
+        assert!(initial.replicas.is_empty());
+
+        let invalid = processor.apply(&EventEnvelope::new(
+            1,
+            9,
+            RuntimeEvent::RuntimeStopped,
+        ));
+        assert!(invalid.is_err());
+        let after_rejection = CoreResidencySnapshot::capture(&processor, &[block()])
+            .expect("runtime remains observable after rejected event");
+        assert_eq!(after_rejection.observed_at_sequence, 1);
     }
 }
