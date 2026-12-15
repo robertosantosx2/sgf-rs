@@ -101,6 +101,34 @@ pub enum RuntimeEvent {
         block: LogicalBlockId,
         location: ReplicaLocation,
     },
+    /// APP submits a correlated request to consider one exact physical replica for eviction.
+    ///
+    /// The envelope generation identifies the arena generation. observed_sequence is
+    /// the CoRE cursor APP used when constructing the proposal.
+    EvictionProposalRequested {
+        /// Caller-assigned correlation identifier; non-zero and unique per runtime.
+        proposal_id: u64,
+        /// Last CoRE sequence observed by APP before submitting this request.
+        observed_sequence: u64,
+        /// Exact logical block identity.
+        block: LogicalBlockId,
+        /// Exact physical replica selected by APP.
+        location: ReplicaLocation,
+    },
+    /// Engine reports that physical reclamation for an accepted proposal has completed.
+    ///
+    /// This event must be emitted only after the allocator has physically committed the
+    /// exact retirement. The processor verifies it against the accepted proposal ID.
+    EvictionCommitConfirmed {
+        /// Correlation identifier from the accepted proposal.
+        proposal_id: u64,
+        /// CoRE sequence APP observed when the proposal was submitted.
+        observed_sequence: u64,
+        /// Exact logical block identity.
+        block: LogicalBlockId,
+        /// Exact physical replica that was physically reclaimed.
+        location: ReplicaLocation,
+    },
     /// A request session has ended.
     SessionClosed { session_id: String },
     /// Runtime is stopping; all arena-scoped handles become invalid.
@@ -215,6 +243,12 @@ impl EventEnvelope {
                 }
             }
             RuntimeEvent::TransferAborted { transfer_id } if *transfer_id == 0 => {
+                return Err(EventError::InvalidIdentifier);
+            }
+            RuntimeEvent::EvictionProposalRequested { proposal_id, .. }
+            | RuntimeEvent::EvictionCommitConfirmed { proposal_id, .. }
+                if *proposal_id == 0 =>
+            {
                 return Err(EventError::InvalidIdentifier);
             }
             _ => {}
