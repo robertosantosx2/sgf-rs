@@ -520,4 +520,78 @@ mod tests {
             ))
         ));
     }
+
+    #[test]
+    fn event_adapter_composes_snapshot_and_committed_lifecycle_residency() {
+        let trace = synthetic_transfer_trace();
+        let result = CoreAppEventAdapter {
+            instance: 0,
+            tiered_config: TieredConfig {
+                local_capacity_blocks: 2,
+                host_capacity_blocks: 4,
+                peer_cost: 3,
+                host_cost: 8,
+                recompute_cost: 20,
+            },
+        }
+        .replay(&trace.events)
+        .unwrap();
+
+        assert_eq!(result.residency.generation, Some(9));
+        assert_eq!(result.residency.last_sequence, Some(10));
+        assert_eq!(result.residency.logical_blocks, 1);
+        assert_eq!(result.residency.physical_replicas, 1);
+        assert_eq!(result.residency.snapshots_reconciled, 1);
+        assert_eq!(result.residency.lifecycle_events_applied, 3);
+    }
+
+    #[test]
+    fn aborted_transfer_never_publishes_its_destination_replica() {
+        let mut trace = synthetic_transfer_trace();
+        trace.events[6].event = RuntimeEvent::TransferAborted { transfer_id: 1 };
+        let result = CoreAppEventAdapter {
+            instance: 0,
+            tiered_config: TieredConfig {
+                local_capacity_blocks: 2,
+                host_capacity_blocks: 4,
+                peer_cost: 3,
+                host_cost: 8,
+                recompute_cost: 20,
+            },
+        }
+        .replay(&trace.events)
+        .unwrap();
+
+        assert_eq!(result.core.transfers_aborted, 1);
+        assert_eq!(result.residency.logical_blocks, 0);
+        assert_eq!(result.residency.physical_replicas, 0);
+        assert_eq!(result.residency.lifecycle_events_applied, 2);
+    }
+
+    #[test]
+    fn runtime_shutdown_invalidates_unified_residency_handles() {
+        let mut trace = synthetic_transfer_trace();
+        trace.events.push(EventEnvelope::new(
+            12,
+            9,
+            RuntimeEvent::RuntimeStopped,
+        ));
+        let result = CoreAppEventAdapter {
+            instance: 0,
+            tiered_config: TieredConfig {
+                local_capacity_blocks: 2,
+                host_capacity_blocks: 4,
+                peer_cost: 3,
+                host_cost: 8,
+                recompute_cost: 20,
+            },
+        }
+        .replay(&trace.events)
+        .unwrap();
+
+        assert_eq!(result.residency.generation, None);
+        assert_eq!(result.residency.last_sequence, None);
+        assert_eq!(result.residency.logical_blocks, 0);
+        assert_eq!(result.residency.physical_replicas, 0);
+    }
 }
