@@ -121,6 +121,29 @@ CoRE/allocator must independently revalidate pins and physical constraints when 
 the request, then publish the authoritative committed lifecycle event. Any intervening
 CoRE event makes the proposal stale because its observed sequence no longer matches.
 
+### Proposal response contract
+
+Responses carry the caller-assigned proposal ID so APP can correlate asynchronous outcomes.
+The response states have deliberately different meanings:
+
+- `Accepted`: CoRE admitted the request for physical processing. This is not an eviction,
+  does not release pins, and does not change APP residency.
+- `RejectedPinned`: CoRE found the exact physical replica pinned and refused the request.
+  The response reports the active generation and current committed sequence.
+- `RejectedStale`: the proposal's observed generation or sequence no longer matches CoRE's
+  authoritative cursor. The response reports the current cursor when available.
+- `Committed`: the exact physical replica has been retired by an authoritative CoRE
+  lifecycle event. The response is constructed from that committed `Retire` operation,
+  and requires the same logical block, physical location and generation plus a later
+  sequence than the proposal observation.
+
+Only `Committed` may be treated as confirmation of physical reclamation. APP must still
+ingest the corresponding lifecycle operation through `CoreReplicaResidencyState`; building
+a response object does not mutate its projection. The current replay harness already
+distinguishes `EvictionProposed` from `EvictionCommitted` and rejects pinned proposals,
+but it does not yet transport proposal IDs or emit this correlated response enum. This
+change defines the APP-side contract, not a live CoRE request/response transport.
+
 This deliberately leaves policy ranking and physical execution separate: APP identifies
 the exact replica it prefers to reclaim; CoRE retains authority to accept or reject the
 physical operation.
@@ -140,6 +163,8 @@ Before connecting this contract to `TieredCache` or an allocator:
   generation rollover, and failed-operation non-mutation;
 - [x] define a read-only proposal carrying exact logical/physical identity and the
   observed generation/sequence, rejecting stale or nonresident targets without mutation;
+- [x] define correlated CoRE response states for admission, pin/stale rejection, and
+  confirmation derived only from an exact committed physical retirement;
 - keep policy ranking separate from allocator execution; CoRE must revalidate pins and
   commit the physical operation before APP residency changes;
 - keep the existing `u64` simulator API explicitly synthetic until a lossless identity

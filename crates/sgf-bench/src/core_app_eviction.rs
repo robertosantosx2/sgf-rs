@@ -5,10 +5,13 @@
 use sgf_cache::{LogicalBlockId, ReplicaLocation};
 
 use crate::CoreReplicaResidencyState;
+use crate::core_app_replica_lifecycle::{CoreReplicaLifecycleKind, CoreReplicaLifecycleOperation};
 
 /// A policy proposal to reclaim one exact physical replica observed in CoRE residency.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CoreReplicaEvictionProposal {
+    /// Caller-assigned identifier used to correlate the response with this proposal.
+    pub proposal_id: u64,
     /// Arena generation in which the target replica was observed.
     pub observed_generation: u64,
     /// Shared CoRE sequence at which the residency observation was made.
@@ -17,6 +20,153 @@ pub struct CoreReplicaEvictionProposal {
     pub block: LogicalBlockId,
     /// Exact physical replica selected for possible reclamation.
     pub location: ReplicaLocation,
+}
+
+/// CoRE's response to an APP eviction proposal.
+///
+/// Accepted means the request passed CoRE's admission checks; it is not a physical
+/// eviction. Committed is reserved for an already-committed authoritative CoRE retire
+/// operation. Rejections never mutate APP residency.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CoreReplicaEvictionResponse {
+    /// CoRE accepted the request for physical processing at this stream position.
+    Accepted {
+        /// Identifier copied from the originating proposal.
+        proposal_id: u64,
+        /// Arena generation in which the request was accepted.
+        generation: u64,
+        /// CoRE sequence at which acceptance was recorded.
+        sequence: u64,
+    },
+    /// CoRE rejected the exact replica because it was pinned at validation time.
+    RejectedPinned {
+        /// Identifier copied from the originating proposal.
+        proposal_id: u64,
+        /// Active arena generation.
+        generation: u64,
+        /// Latest committed CoRE sequence when the pin rejection was determined.
+        sequence: u64,
+    },
+    /// CoRE rejected the proposal because its observed generation or sequence was stale.
+    RejectedStale {
+        /// Identifier copied from the originating proposal.
+        proposal_id: u64,
+        /// Current arena generation, if a runtime is active.
+        current_generation: Option<u64>,
+        /// Current authoritative CoRE sequence, if a runtime is active.
+        current_sequence: Option<u64>,
+    },
+    /// The exact physical replica was retired by an authoritative CoRE lifecycle event.
+    ///
+    /// This response must be created only from the committed retire operation, never from
+    /// proposal acceptance or a policy decision.
+    Committed {
+        /// Identifier of the proposal whose exact target was retired.
+        proposal_id: u64,
+        /// Authoritative committed lifecycle operation.
+        operation: CoreReplicaLifecycleOperation,
+    },
+}
+
+/// Why an authoritative retire operation cannot confirm an APP eviction proposal.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CoreReplicaEvictionResponseError {
+    /// The lifecycle operation publishes a replica instead of retiring it.
+    NotRetirement,
+    /// The committed operation targets a different logical block or physical replica.
+    TargetMismatch,
+    /// The committed operation belongs to a different arena generation.
+    GenerationMismatch { proposal: u64, operation: u64 },
+    /// The physical location embeds a generation different from the operation.
+    LocationGenerationMismatch { operation: u64, location: u64 },
+    /// The committed operation does not advance beyond the proposal's observation.
+    NonAdvancingSequence { observed: u64, committed: u64 },
+}
+
+impl std::fmt::Display for CoreReplicaEvictionResponseError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotRetirement => {
+                formatter.write_str("confirmation requires a committed retire operation")
+            }
+            Self::TargetMismatch => {
+                formatter.write_str("committed operation does not match the proposal target")
+            }
+            Self::GenerationMismatch {
+                proposal,
+                operation,
+            } => write!(
+                formatter,
+                "committed operation generation {operation} does not match proposal generation {proposal}"
+            ),
+            Self::LocationGenerationMismatch {
+                operation,
+                location,
+            } => write!(
+                formatter,
+                "committed operation generation {operation} does not match location generation {location}"
+            ),
+            Self::NonAdvancingSequence {
+                observed,
+                committed,
+            } => write!(
+                formatter,
+                "committed sequence {committed} does not advance proposal observation {observed}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for CoreReplicaEvictionResponseError {}
+
+impl CoreReplicaEvictionResponse {
+    /// Builds a committed response from an already-committed CoRE retirement operation.
+    ///
+    /// The operation must retire the exact proposed (logical block, physical replica) pair
+    /// in the same generation at a strictly later CoRE sequence. This constructor does not
+    /// apply the operation to APP residency; consumers must separately ingest that
+    /// authoritative lifecycle event through CoreReplicaResidencyState.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the operation is not a retirement of the exact proposal target,
+    /// belongs to another generation, or does not advance the observed sequence.
+    pub fn from_committed_operation(
+        proposal: &CoreReplicaEvictionProposal,
+        operation: CoreReplicaLifecycleOperation,
+    ) -> Result<Self, CoreReplicaEvictionResponseError> {
+        if operation.kind != CoreReplicaLifecycleKind::Retire {
+            return Err(CoreReplicaEvictionResponseError::NotRetirement);
+        }
+        if operation.arena_generation != proposal.observed_generation {
+            return Err(CoreReplicaEvictionResponseError::GenerationMismatch {
+                proposal: proposal.observed_generation,
+                operation: operation.arena_generation,
+            });
+        }
+        let embedded_generation = location_generation(&operation.location);
+        if embedded_generation != operation.arena_generation {
+            return Err(
+                CoreReplicaEvictionResponseError::LocationGenerationMismatch {
+                    operation: operation.arena_generation,
+                    location: embedded_generation,
+                },
+            );
+        }
+        if operation.block != proposal.block || operation.location != proposal.location {
+            return Err(CoreReplicaEvictionResponseError::TargetMismatch);
+        }
+        if operation.sequence <= proposal.observed_sequence {
+            return Err(CoreReplicaEvictionResponseError::NonAdvancingSequence {
+                observed: proposal.observed_sequence,
+                committed: operation.sequence,
+            });
+        }
+        Ok(Self::Committed {
+            proposal_id: proposal.proposal_id,
+            operation,
+        })
+    }
 }
 
 /// Why an APP eviction proposal cannot be validated against current residency.
@@ -169,6 +319,7 @@ mod tests {
         location: ReplicaLocation,
     ) -> CoreReplicaEvictionProposal {
         CoreReplicaEvictionProposal {
+            proposal_id: 41,
             observed_generation: 7,
             observed_sequence: sequence,
             block,
@@ -260,5 +411,144 @@ mod tests {
                 location: 6,
             })
         );
+    }
+
+    #[test]
+    fn committed_response_requires_exact_authoritative_retire_and_is_separate_from_projection() {
+        let key = block(6);
+        let copy = location(60, 7);
+        let mut state = CoreReplicaResidencyState::new();
+        publish(&mut state, 1, key, copy.clone());
+        let mut request = proposal(1, key, copy.clone());
+        request.proposal_id = 9001;
+        let operation = CoreReplicaLifecycleOperation {
+            arena_generation: 7,
+            sequence: 2,
+            block: key,
+            location: copy.clone(),
+            kind: CoreReplicaLifecycleKind::Retire,
+        };
+
+        let response =
+            CoreReplicaEvictionResponse::from_committed_operation(&request, operation.clone())
+                .unwrap();
+        assert_eq!(
+            response,
+            CoreReplicaEvictionResponse::Committed {
+                proposal_id: 9001,
+                operation: operation.clone(),
+            }
+        );
+        // Constructing the response cannot mutate APP's confirmed residency.
+        assert!(state.replicas_for(&key).is_some());
+        assert_eq!(state.last_sequence(), Some(1));
+
+        state.apply_event(&operation).unwrap();
+        assert!(state.replicas_for(&key).is_none());
+        assert_eq!(state.last_sequence(), Some(2));
+    }
+
+    #[test]
+    fn committed_response_rejects_non_retirement_wrong_target_generation_and_sequence() {
+        let key = block(7);
+        let copy = location(70, 7);
+        let mut request = proposal(4, key, copy.clone());
+        request.proposal_id = 9002;
+
+        let operation =
+            |sequence, block, location, generation, kind| CoreReplicaLifecycleOperation {
+                arena_generation: generation,
+                sequence,
+                block,
+                location,
+                kind,
+            };
+        assert_eq!(
+            CoreReplicaEvictionResponse::from_committed_operation(
+                &request,
+                operation(5, key, copy.clone(), 7, CoreReplicaLifecycleKind::Publish),
+            ),
+            Err(CoreReplicaEvictionResponseError::NotRetirement)
+        );
+        assert_eq!(
+            CoreReplicaEvictionResponse::from_committed_operation(
+                &request,
+                operation(5, key, location(71, 7), 7, CoreReplicaLifecycleKind::Retire),
+            ),
+            Err(CoreReplicaEvictionResponseError::TargetMismatch)
+        );
+        assert_eq!(
+            CoreReplicaEvictionResponse::from_committed_operation(
+                &request,
+                operation(5, key, copy.clone(), 8, CoreReplicaLifecycleKind::Retire),
+            ),
+            Err(CoreReplicaEvictionResponseError::GenerationMismatch {
+                proposal: 7,
+                operation: 8,
+            })
+        );
+        assert_eq!(
+            CoreReplicaEvictionResponse::from_committed_operation(
+                &request,
+                operation(4, key, copy, 7, CoreReplicaLifecycleKind::Retire),
+            ),
+            Err(CoreReplicaEvictionResponseError::NonAdvancingSequence {
+                observed: 4,
+                committed: 4,
+            })
+        );
+        assert_eq!(
+            CoreReplicaEvictionResponse::from_committed_operation(
+                &request,
+                operation(5, key, location(70, 6), 7, CoreReplicaLifecycleKind::Retire),
+            ),
+            Err(
+                CoreReplicaEvictionResponseError::LocationGenerationMismatch {
+                    operation: 7,
+                    location: 6,
+                }
+            )
+        );
+    }
+
+    #[test]
+    fn response_kinds_keep_request_correlation_and_distinguish_admission_from_commit() {
+        let accepted = CoreReplicaEvictionResponse::Accepted {
+            proposal_id: 17,
+            generation: 7,
+            sequence: 9,
+        };
+        let pinned = CoreReplicaEvictionResponse::RejectedPinned {
+            proposal_id: 17,
+            generation: 7,
+            sequence: 8,
+        };
+        let stale = CoreReplicaEvictionResponse::RejectedStale {
+            proposal_id: 17,
+            current_generation: Some(8),
+            current_sequence: Some(2),
+        };
+
+        assert!(matches!(
+            accepted,
+            CoreReplicaEvictionResponse::Accepted {
+                proposal_id: 17,
+                ..
+            }
+        ));
+        assert!(matches!(
+            pinned,
+            CoreReplicaEvictionResponse::RejectedPinned {
+                proposal_id: 17,
+                ..
+            }
+        ));
+        assert!(matches!(
+            stale,
+            CoreReplicaEvictionResponse::RejectedStale {
+                proposal_id: 17,
+                ..
+            }
+        ));
     }
 }
