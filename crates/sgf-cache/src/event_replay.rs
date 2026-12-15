@@ -1182,4 +1182,158 @@ mod tests {
         );
         assert_eq!(processor.last_sequence(), 3);
     }
+    #[test]
+    fn correlated_proposal_event_returns_response_and_commit_preserves_exact_target() {
+        let mut processor = RuntimeEventProcessor::new();
+        started(&mut processor);
+        let id = block();
+        let location = host(9);
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+
+        processor
+            .apply(&event(
+                3,
+                RuntimeEvent::EvictionProposalRequested {
+                    proposal_id: 501,
+                    observed_sequence: 2,
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        assert_eq!(
+            processor.eviction_response(501),
+            Some(&CorrelatedEvictionResponse::Accepted {
+                proposal_id: 501,
+                generation: 9,
+                sequence: 3,
+            })
+        );
+        assert!(processor.contains_replica(&id, &location));
+
+        processor
+            .apply(&event(
+                4,
+                RuntimeEvent::EvictionCommitConfirmed {
+                    proposal_id: 501,
+                    observed_sequence: 2,
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        assert_eq!(
+            processor.eviction_response(501),
+            Some(&CorrelatedEvictionResponse::Committed {
+                proposal_id: 501,
+                generation: 9,
+                sequence: 4,
+                block: id,
+                location: location.clone(),
+            })
+        );
+        assert!(!processor.contains_replica(&id, &location));
+        assert_eq!(processor.metrics().evictions_committed, 1);
+    }
+
+    #[test]
+    fn correlated_proposals_report_pinned_stale_duplicate_and_reject_unmatched_commit() {
+        let mut processor = RuntimeEventProcessor::new();
+        started(&mut processor);
+        let id = block();
+        let location = host(9);
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                3,
+                RuntimeEvent::PinAcquired {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                4,
+                RuntimeEvent::EvictionProposalRequested {
+                    proposal_id: 502,
+                    observed_sequence: 3,
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        assert_eq!(
+            processor.eviction_response(502),
+            Some(&CorrelatedEvictionResponse::RejectedPinned {
+                proposal_id: 502,
+                generation: 9,
+                sequence: 3,
+            })
+        );
+
+        processor
+            .apply(&event(
+                5,
+                RuntimeEvent::EvictionProposalRequested {
+                    proposal_id: 503,
+                    observed_sequence: 2,
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        assert_eq!(
+            processor.eviction_response(503),
+            Some(&CorrelatedEvictionResponse::RejectedStale {
+                proposal_id: 503,
+                current_generation: Some(9),
+                current_sequence: Some(4),
+            })
+        );
+        assert_eq!(
+            processor.apply(&event(
+                6,
+                RuntimeEvent::EvictionProposalRequested {
+                    proposal_id: 502,
+                    observed_sequence: 5,
+                    block: id,
+                    location: location.clone(),
+                },
+            )),
+            Err(EventReplayError::DuplicateProposal)
+        );
+        assert_eq!(processor.last_sequence(), 5);
+        assert!(processor.contains_replica(&id, &location));
+        assert_eq!(
+            processor.apply(&event(
+                6,
+                RuntimeEvent::EvictionCommitConfirmed {
+                    proposal_id: 999,
+                    observed_sequence: 3,
+                    block: id,
+                    location,
+                },
+            )),
+            Err(EventReplayError::EvictionRejected)
+        );
+        assert_eq!(processor.last_sequence(), 5);
+    }
+
 }
