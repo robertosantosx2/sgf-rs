@@ -3,9 +3,19 @@
 
 pub mod core_app_reconcile;
 pub mod core_app_replay;
+/// Input adapter for already-committed incremental CoRE replica lifecycle events.
+/// Stateful APP consumers should apply these operations through
+/// [`CoreReplicaResidencyState`] so snapshots and events share one sequence fence.
 pub mod core_app_replica_lifecycle;
+/// Input adapter for authoritative, point-in-time CoRE residency snapshots.
+/// Stateful APP consumers should reconcile snapshots through [`CoreReplicaResidencyState`].
 pub mod core_app_residency;
+/// Canonical stateful APP-side projection combining CoRE snapshots and committed lifecycle events.
 pub mod core_app_residency_state;
+pub use core_app_residency_state::{
+    CoreReplicaResidencyError, CoreReplicaResidencyState, CoreResidencyEventOutcome,
+    CoreResidencySnapshotOutcome,
+};
 pub mod core_replay;
 pub mod simulator;
 pub mod statistics;
