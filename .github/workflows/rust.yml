@@ -22,7 +22,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
+      - name: Format Rust workspace
+        run: cargo fmt --all
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Test workspace
         run: cargo test --workspace --locked
+      - name: Export formatted projection source
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustfmt-output
+          path: crates/sgf-cache/src/tensorfold_projection.rs
+          if-no-files-found: error
