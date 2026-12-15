@@ -1421,4 +1421,60 @@ mod tests {
         );
         assert_eq!(processor.last_sequence(), 5);
     }
+    #[test]
+    fn correlated_commit_resolves_other_accepted_proposals_for_same_replica() {
+        let mut processor = RuntimeEventProcessor::new();
+        started(&mut processor);
+        let id = block();
+        let location = host(9);
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        for (sequence, proposal_id, observed_sequence) in [(3, 601, 2), (4, 602, 3)] {
+            processor
+                .apply(&event(
+                    sequence,
+                    RuntimeEvent::EvictionProposalRequested {
+                        proposal_id,
+                        observed_sequence,
+                        block: id,
+                        location: location.clone(),
+                    },
+                ))
+                .unwrap();
+            assert!(matches!(
+                processor.eviction_response(proposal_id),
+                Some(CorrelatedEvictionResponse::Accepted { .. })
+            ));
+        }
+        processor
+            .apply(&event(
+                5,
+                RuntimeEvent::EvictionCommitConfirmed {
+                    proposal_id: 601,
+                    observed_sequence: 2,
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        assert!(matches!(
+            processor.eviction_response(602),
+            Some(CorrelatedEvictionResponse::RejectedStale {
+                current_sequence: Some(5),
+                ..
+            })
+        ));
+        assert!(!processor.contains_replica(&id, &location));
+        processor
+            .apply(&event(6, RuntimeEvent::RuntimeStopped))
+            .unwrap();
+    }
+
 }
