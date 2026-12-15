@@ -1280,4 +1280,68 @@ mod tests {
         );
     }
 
+    #[test]
+    fn core_projection_canonicalizes_same_content_aliases_on_one_physical_slot() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(7, 1) }))
+            .unwrap();
+        p.apply(&event(2, PoolEvent::PageMapped { page: page(0), slot: slot(7, 1) }))
+            .unwrap();
+        p.apply(&event(3, PoolEvent::PageMapped { page: page(1), slot: slot(7, 1) }))
+            .unwrap();
+        p.apply(&event(
+            4,
+            PoolEvent::SnapshotRetained {
+                snapshot_id: 90,
+                mappings: vec![
+                    (page(0), slot(7, 1)),
+                    (page(1), slot(7, 1)),
+                ],
+            },
+        ))
+        .unwrap();
+
+        let logical_blocks = BTreeMap::from([
+            (PageVersion { snapshot_id: None, page: page(0) }, logical_block(55)),
+            (PageVersion { snapshot_id: None, page: page(1) }, logical_block(55)),
+            (PageVersion { snapshot_id: Some(90), page: page(0) }, logical_block(55)),
+            (PageVersion { snapshot_id: Some(90), page: page(1) }, logical_block(55)),
+        ]);
+        let replicas = project_core_replicas(&p, 23, &logical_blocks).unwrap();
+
+        // Four logical aliases/versions resolve to one canonical physical replica.
+        assert_eq!(replicas.len(), 1);
+        assert!(replicas.contains(&(
+            logical_block(55),
+            ReplicaLocation::TensorFoldVulkan {
+                runtime_instance: pool().runtime_instance,
+                arena_generation: 23,
+                pool_id: pool().pool_id,
+                pool_generation: pool().pool_generation,
+                slot_index: 7,
+                slot_generation: 1,
+            },
+        )));
+    }
+
+    #[test]
+    fn core_projection_rejects_aliases_with_conflicting_content_identity() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(7, 1) }))
+            .unwrap();
+        p.apply(&event(2, PoolEvent::PageMapped { page: page(0), slot: slot(7, 1) }))
+            .unwrap();
+        p.apply(&event(3, PoolEvent::PageMapped { page: page(1), slot: slot(7, 1) }))
+            .unwrap();
+
+        let logical_blocks = BTreeMap::from([
+            (PageVersion { snapshot_id: None, page: page(0) }, logical_block(55)),
+            (PageVersion { snapshot_id: None, page: page(1) }, logical_block(56)),
+        ]);
+        assert_eq!(
+            project_core_replicas(&p, 23, &logical_blocks),
+            Err(ProjectionError::PhysicalIdentityConflict)
+        );
+    }
+
 }
