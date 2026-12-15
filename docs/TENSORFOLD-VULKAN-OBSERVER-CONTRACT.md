@@ -117,9 +117,9 @@ Stage B maps observer facts into existing SGF concepts without acquiring control
 
 | TensorFold observer field | SGF projection |
 |---|---|
-| runtime instance + pool generation | CoRE arena/runtime generation namespace |
-| logical page identity | LogicalBlockId after exact compatibility identity is supplied |
-| slot index + slot generation + pool generation | ReplicaLocation without lossy truncation |
+| runtime instance + pool generation | CoRE runtime namespace, with an explicit CoRE arena-generation binding |
+| logical page + active/snapshot view | LogicalBlockId supplied by an exact SGF content-identity resolver; never inferred from virtual coordinates |
+| runtime instance + pool ID/generation + slot index/generation + CoRE arena generation | lossless ReplicaLocation::TensorFoldVulkan variant |
 | per-pool sequence | CoRE source sequence/fence for this adapter stream |
 | map/unmap/COW | replica publication/retirement projection, preserving old and new copies |
 | snapshot retain/release | reference/pin visibility; never an APP eviction instruction |
@@ -127,7 +127,7 @@ Stage B maps observer facts into existing SGF concepts without acquiring control
 | overflow or incomplete snapshot | invalidate projection and require authoritative resynchronization |
 | pool destruction | invalidate all pool-generation-scoped locations |
 
-The current ReplicaLocation representation must be checked for lossless encoding before implementation. If its existing fields cannot represent the composite TensorFold identity without collisions, extend the type deliberately rather than hash/truncate the identity or overload an allocation ID.
+SGF-RS now adds a dedicated ReplicaLocation::TensorFoldVulkan variant. It preserves runtime instance, CoRE arena generation, pool ID, pool generation, physical slot index and slot-lifetime generation as separate fields. The bridge does not hash, truncate, or overload the existing InstanceHbm/Host allocation fields. The CoRE arena generation is supplied explicitly by the adapter binding; it is not inferred from TensorFold's runtime-instance ID.
 
 The bridge must preserve multiple physical replicas for one logical block. Snapshot sharing is not equivalent to independent duplicate physical copies: the observer's owner/reference facts must remain distinguishable from the directory's replica count.
 
@@ -216,6 +216,8 @@ The draft branch now contains `crates/sgf-cache/src/tensorfold_projection.rs`, a
 
 It uses lossless composite identities for pool generations, physical slot lifetimes and logical virtual pages. It fences slot-index reuse with a strictly increasing lifetime generation, applies only contiguous per-pool events, treats duplicate sequence delivery as idempotent, and marks the projection incomplete on a sequence gap. Recovery requires a complete authoritative snapshot with a through-sequence watermark; uncertain or incomplete snapshots are rejected.
 
-The prototype also models mapping/unmapping, COW, snapshot-held slot lifetimes, multiple logical mappings to one physical lifetime, and the distinction between pool-capacity reuse and backing release. It does not yet adapt these identities into `ReplicaLocation`: the existing enum cannot encode the full TensorFold identity without a deliberate type extension.
+The prototype also models mapping/unmapping, COW, snapshot-held slot lifetimes, multiple logical mappings to one physical lifetime, and the distinction between pool-capacity reuse and backing release. Stage B now includes a read-only `project_core_replicas` function and a `PageVersion` resolver key that distinguishes the active page-table version from each retained snapshot version. This is necessary because COW can make the active contents diverge from the same virtual page retained by an older snapshot. The caller must supply the exact `LogicalBlockId` for each version; the bridge does not invent content identity from a virtual address.
 
-This is a draft implementation and its tests have **not** been executed in CI or on the MSI. It is not a live adapter, does not establish Vulkan synchronization safety, and must not be interpreted as upstream API acceptance.
+The resulting projection preserves multiple physical replicas of one logical block and rejects a physical slot claimed by conflicting logical identities. It returns a detached set of `(LogicalBlockId, ReplicaLocation::TensorFoldVulkan)` pairs; it does not mutate the CoRE directory, issue APP eviction requests, or control TensorFold. The new location variant preserves every composite identity field and carries the explicitly bound CoRE arena generation for existing event fencing.
+
+GitHub Actions host validation is the only evidence for this prototype. It does not validate a live adapter, TensorFold observer behavior, Vulkan synchronization safety, MSI hardware, Android/Mali, model behavior or performance, and it must not be interpreted as upstream API acceptance.
