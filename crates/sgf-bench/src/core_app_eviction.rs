@@ -146,10 +146,12 @@ impl CoreReplicaEvictionResponse {
         }
         let embedded_generation = location_generation(&operation.location);
         if embedded_generation != operation.arena_generation {
-            return Err(CoreReplicaEvictionResponseError::LocationGenerationMismatch {
-                operation: operation.arena_generation,
-                location: embedded_generation,
-            });
+            return Err(
+                CoreReplicaEvictionResponseError::LocationGenerationMismatch {
+                    operation: operation.arena_generation,
+                    location: embedded_generation,
+                },
+            );
         }
         if operation.block != proposal.block || operation.location != proposal.location {
             return Err(CoreReplicaEvictionResponseError::TargetMismatch);
@@ -500,10 +502,12 @@ mod tests {
                 &request,
                 operation(5, key, location(70, 6), 7, CoreReplicaLifecycleKind::Retire),
             ),
-            Err(CoreReplicaEvictionResponseError::LocationGenerationMismatch {
-                operation: 7,
-                location: 6,
-            })
+            Err(
+                CoreReplicaEvictionResponseError::LocationGenerationMismatch {
+                    operation: 7,
+                    location: 6,
+                }
+            )
         );
     }
 
