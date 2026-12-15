@@ -416,4 +416,44 @@ mod tests {
             Err(EventError::InvalidIdentifier)
         );
     }
+    #[test]
+    fn correlated_eviction_events_require_nonzero_proposal_ids() {
+        let block = crate::LogicalBlockId {
+            namespace: NamespaceDigest(Digest([1; 32])),
+            prefix_digest: Digest([2; 32]),
+        };
+        let location = ReplicaLocation::Host {
+            object: 1,
+            generation: 9,
+        };
+        let requested = envelope(
+            2,
+            9,
+            RuntimeEvent::EvictionProposalRequested {
+                proposal_id: 0,
+                observed_sequence: 1,
+                block,
+                location: location.clone(),
+            },
+        );
+        assert_eq!(
+            requested.validate(Some(9), 1),
+            Err(EventError::InvalidIdentifier)
+        );
+        let committed = envelope(
+            2,
+            9,
+            RuntimeEvent::EvictionCommitConfirmed {
+                proposal_id: 0,
+                observed_sequence: 1,
+                block,
+                location,
+            },
+        );
+        assert_eq!(
+            committed.validate(Some(9), 1),
+            Err(EventError::InvalidIdentifier)
+        );
+    }
+
 }
