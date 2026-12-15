@@ -176,11 +176,11 @@ impl CoreReplicaLifecycleDirectory {
 
         if !generation_changed && let Some(current) = self.last_sequence {
             if operation.sequence < current {
-                    return Err(CoreReplicaLifecycleError::StaleSequence {
-                        current,
-                        observed: operation.sequence,
-                    });
-                }
+                return Err(CoreReplicaLifecycleError::StaleSequence {
+                    current,
+                    observed: operation.sequence,
+                });
+            }
             if operation.sequence == current {
                 if self.last_operation.as_ref() == Some(operation) {
                     return Ok(CoreReplicaLifecycleOutcome::Idempotent);
