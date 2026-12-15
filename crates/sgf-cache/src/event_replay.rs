@@ -419,6 +419,13 @@ impl RuntimeEventProcessor {
                         location: location.clone(),
                     },
                 );
+                self.reject_pending_eviction_proposals_for_target(
+                    block,
+                    location,
+                    Some(*proposal_id),
+                    envelope.arena_generation,
+                    envelope.sequence,
+                );
                 self.counters.evictions_committed =
                     self.counters.evictions_committed.saturating_add(1);
             }
@@ -426,6 +433,13 @@ impl RuntimeEventProcessor {
                 if !self.directory.evict_unpinned_replica(block, location) {
                     return Err(EventReplayError::EvictionRejected);
                 }
+                self.reject_pending_eviction_proposals_for_target(
+                    block,
+                    location,
+                    None,
+                    envelope.arena_generation,
+                    envelope.sequence,
+                );
                 self.counters.evictions_committed =
                     self.counters.evictions_committed.saturating_add(1);
             }
@@ -586,6 +600,37 @@ impl RuntimeEventProcessor {
             .get(block)
             .map(|entry| entry.replicas().cloned().collect())
             .unwrap_or_default()
+    }
+
+    fn reject_pending_eviction_proposals_for_target(
+        &mut self,
+        block: &LogicalBlockId,
+        location: &ReplicaLocation,
+        except_proposal_id: Option<u64>,
+        generation: u64,
+        sequence: u64,
+    ) {
+        let invalidated = self
+            .pending_eviction_proposals
+            .iter()
+            .filter(|(proposal_id, proposal)| {
+                Some(**proposal_id) != except_proposal_id
+                    && proposal.block == *block
+                    && proposal.location == *location
+            })
+            .map(|(proposal_id, _)| *proposal_id)
+            .collect::<Vec<_>>();
+        for proposal_id in invalidated {
+            self.pending_eviction_proposals.remove(&proposal_id);
+            self.eviction_responses.insert(
+                proposal_id,
+                CorrelatedEvictionResponse::RejectedStale {
+                    proposal_id,
+                    current_generation: Some(generation),
+                    current_sequence: Some(sequence),
+                },
+            );
+        }
     }
 
     fn refresh_live_metrics(&mut self) {
