@@ -818,10 +818,13 @@ mod tests {
             processor.replicas_for(&id),
             vec![hbm_location, host_location]
         );
-        assert!(processor.replicas_for(&LogicalBlockId {
-            namespace: NamespaceDigest(Digest([9; 32])),
-            prefix_digest: Digest([8; 32]),
-        }).is_empty());
+        assert!(
+            processor
+                .replicas_for(&LogicalBlockId {
+                    namespace: NamespaceDigest(Digest([9; 32])),
+                    prefix_digest: Digest([8; 32]),
+                })
+                .is_empty()
+        );
     }
-
 }
