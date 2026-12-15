@@ -1218,10 +1218,54 @@ mod tests {
             })
         );
         assert!(processor.contains_replica(&id, &location));
+        assert_eq!(
+            processor.apply(&event(
+                4,
+                RuntimeEvent::EvictionCommitConfirmed {
+                    proposal_id: 501,
+                    observed_sequence: 2,
+                    block: id,
+                    location: host(10),
+                },
+            )),
+            Err(EventReplayError::EvictionRejected)
+        );
+        assert_eq!(processor.last_sequence(), 3);
 
         processor
             .apply(&event(
                 4,
+                RuntimeEvent::PinAcquired {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        assert_eq!(
+            processor.apply(&event(
+                5,
+                RuntimeEvent::EvictionCommitConfirmed {
+                    proposal_id: 501,
+                    observed_sequence: 2,
+                    block: id,
+                    location: location.clone(),
+                },
+            )),
+            Err(EventReplayError::EvictionRejected)
+        );
+        assert_eq!(processor.last_sequence(), 4);
+        processor
+            .apply(&event(
+                5,
+                RuntimeEvent::PinReleased {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                6,
                 RuntimeEvent::EvictionCommitConfirmed {
                     proposal_id: 501,
                     observed_sequence: 2,
@@ -1235,7 +1279,7 @@ mod tests {
             Some(&CorrelatedEvictionResponse::Committed {
                 proposal_id: 501,
                 generation: 9,
-                sequence: 4,
+                sequence: 6,
                 block: id,
                 location: location.clone(),
             })
