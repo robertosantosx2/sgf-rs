@@ -3,6 +3,8 @@
 //! This module does not mutate TieredCache or claim that a physical transfer occurred.
 //! It exposes exact, generation-scoped replica identities observed after CoRE validation.
 
+use std::collections::BTreeSet;
+
 use sgf_cache::{LogicalBlockId, ReplicaLocation, RuntimeEventProcessor};
 
 /// One confirmed physical replica observed in the CoRE directory.
@@ -25,6 +27,11 @@ pub struct CoreResidencySnapshot {
     pub arena_generation: u64,
     /// Last successfully applied CoRE event sequence represented by this view.
     pub observed_at_sequence: u64,
+    /// Logical blocks fully covered by this snapshot, including blocks with no replicas.
+    ///
+    /// Sorted and deduplicated so consumers can safely reconcile absence only within
+    /// this explicitly observed set.
+    pub observed_blocks: Vec<LogicalBlockId>,
     /// Confirmed replicas, ordered by logical block and physical location.
     pub replicas: Vec<CoreReplicaObservation>,
 }
@@ -64,8 +71,14 @@ impl CoreResidencySnapshot {
             .generation()
             .ok_or(CoreResidencyObservationError::RuntimeNotStarted)?;
         let observed_at_sequence = processor.last_sequence();
+        let observed_blocks = blocks
+            .iter()
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>();
         let mut replicas = Vec::new();
-        for block in blocks {
+        for block in &observed_blocks {
             replicas.extend(processor.replicas_for(block).into_iter().map(|location| {
                 CoreReplicaObservation {
                     block: *block,
@@ -83,6 +96,7 @@ impl CoreResidencySnapshot {
         Ok(Self {
             arena_generation,
             observed_at_sequence,
+            observed_blocks,
             replicas,
         })
     }
@@ -157,16 +171,18 @@ mod tests {
             ))
             .expect("runtime starts");
 
-        let initial = CoreResidencySnapshot::capture(&processor, &[block()])
+        let initial = CoreResidencySnapshot::capture(&processor, &[block(), block()])
             .expect("started runtime can be observed");
         assert_eq!(initial.arena_generation, 9);
         assert_eq!(initial.observed_at_sequence, 1);
+        assert_eq!(initial.observed_blocks, vec![block()]);
         assert!(initial.replicas.is_empty());
 
         let invalid = processor.apply(&EventEnvelope::new(1, 9, RuntimeEvent::RuntimeStopped));
         assert!(invalid.is_err());
-        let after_rejection = CoreResidencySnapshot::capture(&processor, &[block()])
+        let after_rejection = CoreResidencySnapshot::capture(&processor, &[block(), block()])
             .expect("runtime remains observable after rejected event");
         assert_eq!(after_rejection.observed_at_sequence, 1);
+        assert_eq!(after_rejection.observed_blocks, vec![block()]);
     }
 }
