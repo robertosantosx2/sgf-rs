@@ -1479,5 +1479,4 @@ mod tests {
             .apply(&event(6, RuntimeEvent::RuntimeStopped))
             .unwrap();
     }
-
 }
