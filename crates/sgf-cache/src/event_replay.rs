@@ -564,10 +564,7 @@ impl RuntimeEventProcessor {
 
     /// Returns the latest correlated response for a proposal identifier, if known.
     #[must_use]
-    pub fn eviction_response(
-        &self,
-        proposal_id: u64,
-    ) -> Option<&CorrelatedEvictionResponse> {
+    pub fn eviction_response(&self, proposal_id: u64) -> Option<&CorrelatedEvictionResponse> {
         self.eviction_responses.get(&proposal_id)
     }
 
@@ -1379,5 +1376,4 @@ mod tests {
         );
         assert_eq!(processor.last_sequence(), 5);
     }
-
 }
