@@ -5,6 +5,7 @@ pub mod core_app_reconcile;
 pub mod core_app_replay;
 pub mod core_app_replica_lifecycle;
 pub mod core_app_residency;
+pub mod core_app_residency_state;
 pub mod core_replay;
 pub mod simulator;
 pub mod statistics;
