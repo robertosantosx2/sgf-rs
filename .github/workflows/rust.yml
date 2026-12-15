@@ -8,7 +8,7 @@ on:
       - design/tensorfold-vulkan-observer-contract
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: rust-${{ github.workflow }}-${{ github.ref }}
@@ -26,6 +26,15 @@ jobs:
         run: cargo fmt --all
       - name: Check formatting
         run: cargo fmt --all -- --check
+      - name: Commit rustfmt output
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add crates/sgf-cache/src/tensorfold_projection.rs
+            git commit -m "style: format TensorFold projection module"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
       - name: Test workspace
         run: cargo test --workspace --locked
       - name: Export formatted projection source
