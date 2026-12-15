@@ -33,6 +33,40 @@ pub enum CoreReplicaResidencyError {
     GenerationMismatch { operation: u64, location: u64 },
 }
 
+impl std::fmt::Display for CoreReplicaResidencyError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::StaleGeneration { current, observed } => write!(
+                formatter,
+                "CoRE generation {observed} is older than active generation {current}"
+            ),
+            Self::StaleSequence { current, observed } => write!(
+                formatter,
+                "CoRE sequence {observed} is older than accepted sequence {current}"
+            ),
+            Self::ConflictingSequence { sequence } => write!(
+                formatter,
+                "different CoRE inputs claim sequence {sequence}"
+            ),
+            Self::InvalidCoverage => {
+                formatter.write_str("CoRE snapshot coverage is not strictly ordered and unique")
+            }
+            Self::InvalidSnapshotReplica => {
+                formatter.write_str("CoRE snapshot contains an invalid replica observation")
+            }
+            Self::GenerationMismatch {
+                operation,
+                location,
+            } => write!(
+                formatter,
+                "operation generation {operation} does not match location generation {location}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for CoreReplicaResidencyError {}
+
 /// Outcome of applying a snapshot to the unified projection.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct CoreResidencySnapshotOutcome {
