@@ -5,6 +5,9 @@
 use sgf_cache::{LogicalBlockId, ReplicaLocation};
 
 use crate::CoreReplicaResidencyState;
+use crate::core_app_replica_lifecycle::{
+    CoreReplicaLifecycleKind, CoreReplicaLifecycleOperation,
+};
 
 /// A policy proposal to reclaim one exact physical replica observed in CoRE residency.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -383,4 +386,123 @@ mod tests {
             })
         );
     }
+    #[test]
+    fn committed_response_requires_exact_authoritative_retire_and_is_separate_from_projection() {
+        let key = block(6);
+        let copy = location(60, 7);
+        let mut state = CoreReplicaResidencyState::new();
+        publish(&mut state, 1, key, copy.clone());
+        let mut request = proposal(1, key, copy.clone());
+        request.proposal_id = 9001;
+        let operation = CoreReplicaLifecycleOperation {
+            arena_generation: 7,
+            sequence: 2,
+            block: key,
+            location: copy.clone(),
+            kind: CoreReplicaLifecycleKind::Retire,
+        };
+
+        let response =
+            CoreReplicaEvictionResponse::from_committed_operation(&request, operation.clone())
+                .unwrap();
+        assert_eq!(
+            response,
+            CoreReplicaEvictionResponse::Committed {
+                proposal_id: 9001,
+                operation: operation.clone(),
+            }
+        );
+        // Constructing the response cannot mutate APP's confirmed residency.
+        assert!(state.replicas_for(&key).is_some());
+        assert_eq!(state.last_sequence(), Some(1));
+
+        state.apply_event(&operation).unwrap();
+        assert!(state.replicas_for(&key).is_none());
+        assert_eq!(state.last_sequence(), Some(2));
+    }
+
+    #[test]
+    fn committed_response_rejects_non_retirement_wrong_target_generation_and_sequence() {
+        let key = block(7);
+        let copy = location(70, 7);
+        let mut request = proposal(4, key, copy.clone());
+        request.proposal_id = 9002;
+
+        let operation = |sequence, block, location, generation, kind| {
+            CoreReplicaLifecycleOperation {
+                arena_generation: generation,
+                sequence,
+                block,
+                location,
+                kind,
+            }
+        };
+        assert_eq!(
+            CoreReplicaEvictionResponse::from_committed_operation(
+                &request,
+                operation(5, key, copy.clone(), 7, CoreReplicaLifecycleKind::Publish),
+            ),
+            Err(CoreReplicaEvictionResponseError::NotRetirement)
+        );
+        assert_eq!(
+            CoreReplicaEvictionResponse::from_committed_operation(
+                &request,
+                operation(5, key, location(71, 7), 7, CoreReplicaLifecycleKind::Retire),
+            ),
+            Err(CoreReplicaEvictionResponseError::TargetMismatch)
+        );
+        assert_eq!(
+            CoreReplicaEvictionResponse::from_committed_operation(
+                &request,
+                operation(5, key, copy.clone(), 8, CoreReplicaLifecycleKind::Retire),
+            ),
+            Err(CoreReplicaEvictionResponseError::GenerationMismatch {
+                proposal: 7,
+                operation: 8,
+            })
+        );
+        assert_eq!(
+            CoreReplicaEvictionResponse::from_committed_operation(
+                &request,
+                operation(4, key, copy, 7, CoreReplicaLifecycleKind::Retire),
+            ),
+            Err(CoreReplicaEvictionResponseError::NonAdvancingSequence {
+                observed: 4,
+                committed: 4,
+            })
+        );
+    }
+
+    #[test]
+    fn response_kinds_keep_request_correlation_and_distinguish_admission_from_commit() {
+        let accepted = CoreReplicaEvictionResponse::Accepted {
+            proposal_id: 17,
+            generation: 7,
+            sequence: 9,
+        };
+        let pinned = CoreReplicaEvictionResponse::RejectedPinned {
+            proposal_id: 17,
+            generation: 7,
+            sequence: 8,
+        };
+        let stale = CoreReplicaEvictionResponse::RejectedStale {
+            proposal_id: 17,
+            current_generation: Some(8),
+            current_sequence: Some(2),
+        };
+
+        assert!(matches!(
+            accepted,
+            CoreReplicaEvictionResponse::Accepted { proposal_id: 17, .. }
+        ));
+        assert!(matches!(
+            pinned,
+            CoreReplicaEvictionResponse::RejectedPinned { proposal_id: 17, .. }
+        ));
+        assert!(matches!(
+            stale,
+            CoreReplicaEvictionResponse::RejectedStale { proposal_id: 17, .. }
+        ));
+    }
+
 }
