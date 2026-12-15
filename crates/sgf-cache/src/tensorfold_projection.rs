@@ -229,11 +229,11 @@ impl PoolProjection {
             || snapshot.through_sequence < self.last_sequence {
             return Err(ProjectionError::InvalidSnapshot);
         }
-        let mut acquired = BTreeSet::new();
-        let mut highest_slot_generation = BTreeMap::new();
-        let mut mappings = BTreeMap::new();
-        let mut snapshots = BTreeMap::new();
-        let mut reusable = BTreeMap::new();
+        let mut acquired: BTreeSet<SlotLifetime> = BTreeSet::new();
+        let mut highest_slot_generation: BTreeMap<u32, u64> = BTreeMap::new();
+        let mut mappings: BTreeMap<LogicalPage, SlotLifetime> = BTreeMap::new();
+        let mut snapshots: BTreeMap<u64, BTreeSet<SlotLifetime>> = BTreeMap::new();
+        let mut reusable: BTreeMap<SlotLifetime, ReuseKind> = BTreeMap::new();
 
         // A physical slot index can have only one live lifetime in an authoritative
         // snapshot. A retained snapshot keeps that same lifetime alive; it cannot
