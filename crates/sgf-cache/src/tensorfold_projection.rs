@@ -150,13 +150,26 @@ impl PoolProjection {
         match &envelope.event {
             PoolEvent::SlotAcquired { slot } => {
                 if slot.pool != self.pool || slot.slot_generation == 0 { return Err(ProjectionError::InvalidIdentity); }
-                // A reused index must advance its lifetime generation strictly.
-                if self.highest_slot_generation.get(&slot.slot_index).is_some_and(|old| slot.slot_generation <= *old) {
-                    return Err(ProjectionError::MappingConflict);
+                // A reused index must advance only after its previous lifetime was
+                // explicitly declared safe to reuse. Retire that old identity so stale
+                // mappings/events cannot keep referring to a recycled physical slot.
+                if let Some(previous_generation) = self.highest_slot_generation.get(&slot.slot_index).copied() {
+                    if slot.slot_generation <= previous_generation {
+                        return Err(ProjectionError::MappingConflict);
+                    }
+                    let previous = SlotLifetime {
+                        pool: self.pool,
+                        slot_index: slot.slot_index,
+                        slot_generation: previous_generation,
+                    };
+                    if !self.reusable.contains_key(&previous) {
+                        return Err(ProjectionError::SlotStillReferenced);
+                    }
+                    self.acquired.remove(&previous);
+                    self.reusable.remove(&previous);
                 }
                 self.highest_slot_generation.insert(slot.slot_index, slot.slot_generation);
                 self.acquired.insert(*slot);
-                self.reusable.remove(slot);
             }
             PoolEvent::PageMapped { page, slot } => {
                 if page.pool != self.pool || (slot.pool != self.pool || !self.acquired.contains(slot)) { return Err(ProjectionError::UnknownSlot); }
@@ -298,6 +311,37 @@ mod tests {
         assert_eq!(
             p.apply(&event(2, PoolEvent::SlotAcquired { slot: slot(4, 1) })),
             Err(ProjectionError::MappingConflict)
+        );
+    }
+
+    #[test]
+    fn reacquisition_retires_the_previous_slot_lifetime() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(4, 1) })).unwrap();
+        p.apply(&event(2, PoolEvent::SlotReusable {
+            slot: slot(4, 1),
+            kind: ReuseKind::PoolCapacityReusable,
+        })).unwrap();
+        p.apply(&event(3, PoolEvent::SlotAcquired { slot: slot(4, 2) })).unwrap();
+
+        assert!(!p.reusable().contains_key(&slot(4, 1)));
+        assert_eq!(
+            p.apply(&event(4, PoolEvent::PageMapped { page: page(0), slot: slot(4, 1) })),
+            Err(ProjectionError::UnknownSlot)
+        );
+        assert_eq!(
+            p.apply(&event(4, PoolEvent::PageMapped { page: page(0), slot: slot(4, 2) })),
+            Ok(ProjectionOutcome::Applied)
+        );
+    }
+
+    #[test]
+    fn slot_cannot_be_reacquired_before_safe_reuse_event() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(4, 1) })).unwrap();
+        assert_eq!(
+            p.apply(&event(2, PoolEvent::SlotAcquired { slot: slot(4, 2) })),
+            Err(ProjectionError::SlotStillReferenced)
         );
     }
 
