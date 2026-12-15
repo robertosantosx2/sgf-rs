@@ -79,7 +79,10 @@ impl std::fmt::Display for CoreReplicaLifecycleError {
                 formatter,
                 "different replica operations claim CoRE sequence {sequence}"
             ),
-            Self::GenerationMismatch { operation, location } => write!(
+            Self::GenerationMismatch {
+                operation,
+                location,
+            } => write!(
                 formatter,
                 "operation generation {operation} does not match location generation {location}"
             ),
@@ -235,7 +238,11 @@ mod tests {
     }
 
     fn location(instance: u32, allocation: u64, generation: u64) -> ReplicaLocation {
-        ReplicaLocation::InstanceHbm { instance, allocation, generation }
+        ReplicaLocation::InstanceHbm {
+            instance,
+            allocation,
+            generation,
+        }
     }
 
     fn operation(
@@ -245,7 +252,13 @@ mod tests {
         location: ReplicaLocation,
         kind: CoreReplicaLifecycleKind,
     ) -> CoreReplicaLifecycleOperation {
-        CoreReplicaLifecycleOperation { arena_generation: generation, sequence, block, location, kind }
+        CoreReplicaLifecycleOperation {
+            arena_generation: generation,
+            sequence,
+            block,
+            location,
+            kind,
+        }
     }
 
     #[test]
@@ -254,10 +267,40 @@ mod tests {
         let first = location(0, 10, 4);
         let second = location(1, 11, 4);
         let mut directory = CoreReplicaLifecycleDirectory::new();
-        assert_eq!(directory.apply(&operation(4, 1, key, first.clone(), CoreReplicaLifecycleKind::Publish)), Ok(CoreReplicaLifecycleOutcome::Published));
-        assert_eq!(directory.apply(&operation(4, 2, key, second.clone(), CoreReplicaLifecycleKind::Publish)), Ok(CoreReplicaLifecycleOutcome::Published));
-        assert_eq!(directory.apply(&operation(4, 3, key, first.clone(), CoreReplicaLifecycleKind::Retire)), Ok(CoreReplicaLifecycleOutcome::Retired));
-        assert_eq!(directory.replicas_for(&key), Some(&BTreeSet::from([second])));
+        assert_eq!(
+            directory.apply(&operation(
+                4,
+                1,
+                key,
+                first.clone(),
+                CoreReplicaLifecycleKind::Publish
+            )),
+            Ok(CoreReplicaLifecycleOutcome::Published)
+        );
+        assert_eq!(
+            directory.apply(&operation(
+                4,
+                2,
+                key,
+                second.clone(),
+                CoreReplicaLifecycleKind::Publish
+            )),
+            Ok(CoreReplicaLifecycleOutcome::Published)
+        );
+        assert_eq!(
+            directory.apply(&operation(
+                4,
+                3,
+                key,
+                first.clone(),
+                CoreReplicaLifecycleKind::Retire
+            )),
+            Ok(CoreReplicaLifecycleOutcome::Retired)
+        );
+        assert_eq!(
+            directory.replicas_for(&key),
+            Some(&BTreeSet::from([second]))
+        );
         assert_eq!(directory.logical_blocks(), 1);
         assert_eq!(directory.physical_replicas(), 1);
     }
@@ -268,10 +311,19 @@ mod tests {
         let copy = location(0, 20, 4);
         let accepted = operation(4, 7, key, copy.clone(), CoreReplicaLifecycleKind::Publish);
         let mut directory = CoreReplicaLifecycleDirectory::new();
-        assert_eq!(directory.apply(&accepted), Ok(CoreReplicaLifecycleOutcome::Published));
-        assert_eq!(directory.apply(&accepted), Ok(CoreReplicaLifecycleOutcome::Idempotent));
+        assert_eq!(
+            directory.apply(&accepted),
+            Ok(CoreReplicaLifecycleOutcome::Published)
+        );
+        assert_eq!(
+            directory.apply(&accepted),
+            Ok(CoreReplicaLifecycleOutcome::Idempotent)
+        );
         let conflict = operation(4, 7, key, copy.clone(), CoreReplicaLifecycleKind::Retire);
-        assert_eq!(directory.apply(&conflict), Err(CoreReplicaLifecycleError::ConflictingSequence { sequence: 7 }));
+        assert_eq!(
+            directory.apply(&conflict),
+            Err(CoreReplicaLifecycleError::ConflictingSequence { sequence: 7 })
+        );
         assert_eq!(directory.replicas_for(&key), Some(&BTreeSet::from([copy])));
         assert_eq!(directory.last_sequence(), Some(7));
     }
@@ -281,9 +333,41 @@ mod tests {
         let key = block(3);
         let copy = location(0, 30, 4);
         let mut directory = CoreReplicaLifecycleDirectory::new();
-        directory.apply(&operation(4, 5, key, copy.clone(), CoreReplicaLifecycleKind::Publish)).unwrap();
-        assert_eq!(directory.apply(&operation(4, 4, key, copy.clone(), CoreReplicaLifecycleKind::Retire)), Err(CoreReplicaLifecycleError::StaleSequence { current: 5, observed: 4 }));
-        assert_eq!(directory.apply(&operation(3, 99, key, location(0, 30, 3), CoreReplicaLifecycleKind::Retire)), Err(CoreReplicaLifecycleError::StaleGeneration { current: 4, observed: 3 }));
+        directory
+            .apply(&operation(
+                4,
+                5,
+                key,
+                copy.clone(),
+                CoreReplicaLifecycleKind::Publish,
+            ))
+            .unwrap();
+        assert_eq!(
+            directory.apply(&operation(
+                4,
+                4,
+                key,
+                copy.clone(),
+                CoreReplicaLifecycleKind::Retire
+            )),
+            Err(CoreReplicaLifecycleError::StaleSequence {
+                current: 5,
+                observed: 4
+            })
+        );
+        assert_eq!(
+            directory.apply(&operation(
+                3,
+                99,
+                key,
+                location(0, 30, 3),
+                CoreReplicaLifecycleKind::Retire
+            )),
+            Err(CoreReplicaLifecycleError::StaleGeneration {
+                current: 4,
+                observed: 3
+            })
+        );
         assert_eq!(directory.replicas_for(&key), Some(&BTreeSet::from([copy])));
         assert_eq!(directory.last_sequence(), Some(5));
     }
@@ -294,8 +378,25 @@ mod tests {
         let old = location(0, 40, 4);
         let new = location(0, 40, 5);
         let mut directory = CoreReplicaLifecycleDirectory::new();
-        directory.apply(&operation(4, 90, key, old, CoreReplicaLifecycleKind::Publish)).unwrap();
-        assert_eq!(directory.apply(&operation(5, 1, key, new.clone(), CoreReplicaLifecycleKind::Publish)), Ok(CoreReplicaLifecycleOutcome::Published));
+        directory
+            .apply(&operation(
+                4,
+                90,
+                key,
+                old,
+                CoreReplicaLifecycleKind::Publish,
+            ))
+            .unwrap();
+        assert_eq!(
+            directory.apply(&operation(
+                5,
+                1,
+                key,
+                new.clone(),
+                CoreReplicaLifecycleKind::Publish
+            )),
+            Ok(CoreReplicaLifecycleOutcome::Published)
+        );
         assert_eq!(directory.replicas_for(&key), Some(&BTreeSet::from([new])));
         assert_eq!(directory.last_sequence(), Some(1));
     }
@@ -304,7 +405,19 @@ mod tests {
     fn mismatched_location_generation_is_rejected_without_mutation() {
         let key = block(5);
         let mut directory = CoreReplicaLifecycleDirectory::new();
-        assert_eq!(directory.apply(&operation(4, 1, key, location(0, 50, 3), CoreReplicaLifecycleKind::Publish)), Err(CoreReplicaLifecycleError::GenerationMismatch { operation: 4, location: 3 }));
+        assert_eq!(
+            directory.apply(&operation(
+                4,
+                1,
+                key,
+                location(0, 50, 3),
+                CoreReplicaLifecycleKind::Publish
+            )),
+            Err(CoreReplicaLifecycleError::GenerationMismatch {
+                operation: 4,
+                location: 3
+            })
+        );
         assert_eq!(directory.generation(), None);
         assert_eq!(directory.last_sequence(), None);
         assert_eq!(directory.logical_blocks(), 0);
@@ -315,7 +428,16 @@ mod tests {
         let key = block(6);
         let copy = location(0, 60, 4);
         let mut directory = CoreReplicaLifecycleDirectory::new();
-        assert_eq!(directory.apply(&operation(4, 1, key, copy, CoreReplicaLifecycleKind::Retire)), Ok(CoreReplicaLifecycleOutcome::Noop));
+        assert_eq!(
+            directory.apply(&operation(
+                4,
+                1,
+                key,
+                copy,
+                CoreReplicaLifecycleKind::Retire
+            )),
+            Ok(CoreReplicaLifecycleOutcome::Noop)
+        );
         assert_eq!(directory.generation(), Some(4));
         assert_eq!(directory.last_sequence(), Some(1));
         assert_eq!(directory.logical_blocks(), 0);
