@@ -6,7 +6,7 @@
 use crate::{CompatibilityManifest, LogicalBlockId, ReplicaLocation};
 
 /// Current runtime-event protocol version.
-pub const EVENT_PROTOCOL_VERSION: u16 = 1;
+pub const EVENT_PROTOCOL_VERSION: u16 = 2;
 
 /// One ordered event emitted by an engine adapter.
 #[non_exhaustive]
@@ -265,7 +265,7 @@ mod tests {
     fn manifest() -> CompatibilityManifest {
         CompatibilityManifest {
             engine: "test-engine".into(),
-            runtime_abi: "event-v1".into(),
+            runtime_abi: "event-v2".into(),
             runtime_build: "build-1".into(),
             model_fingerprint: "model".into(),
             model_config_fingerprint: "config".into(),
