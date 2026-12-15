@@ -1,9 +1,9 @@
 //! Synthetic attention baselines and payload accounting helpers.
 #![forbid(unsafe_code)]
 
-pub mod core_app_reconcile;
 /// Read-only, generation-fenced validation of APP proposals for exact physical replicas.
 pub mod core_app_eviction;
+pub mod core_app_reconcile;
 pub use core_app_eviction::{CoreReplicaEvictionError, CoreReplicaEvictionProposal};
 pub mod core_app_replay;
 /// Input adapter for already-committed incremental CoRE replica lifecycle events.
