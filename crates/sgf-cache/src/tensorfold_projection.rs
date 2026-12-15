@@ -298,7 +298,10 @@ impl PoolProjection {
                     return Err(ProjectionError::UnknownSlot);
                 }
                 if self.mappings.values().any(|mapped| mapped == slot)
-                    || self.snapshots.values().any(|held| held.values().any(|mapped| mapped == slot))
+                    || self
+                        .snapshots
+                        .values()
+                        .any(|held| held.values().any(|mapped| mapped == slot))
                 {
                     return Err(ProjectionError::SlotStillReferenced);
                 }
@@ -382,7 +385,9 @@ impl PoolProjection {
         }
         for (slot, kind) in &snapshot.reusable_slots {
             if mappings.values().any(|mapped| mapped == slot)
-                || snapshots.values().any(|held| held.values().any(|mapped| mapped == slot))
+                || snapshots
+                    .values()
+                    .any(|held| held.values().any(|mapped| mapped == slot))
             {
                 return Err(ProjectionError::InvalidSnapshot);
             }
@@ -670,11 +675,8 @@ mod tests {
             },
         ))
         .unwrap();
-        p.apply(&event(
-            6,
-            PoolEvent::SnapshotRestored { snapshot_id: 12 },
-        ))
-        .unwrap();
+        p.apply(&event(6, PoolEvent::SnapshotRestored { snapshot_id: 12 }))
+            .unwrap();
 
         assert_eq!(p.mappings().get(&page(0)), Some(&slot(1, 1)));
         assert_eq!(
