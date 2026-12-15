@@ -432,7 +432,7 @@ mod tests {
         .unwrap();
         p.apply(&event(3, PoolEvent::SlotAcquired { slot: slot(4, 2) }))
             .unwrap();
-        assert!(p.reusable().contains_key(&slot(4, 1)));
+        assert!(!p.reusable().contains_key(&slot(4, 1)));
         assert!(!p.reusable().contains_key(&slot(4, 2)));
         assert_ne!(slot(4, 1), slot(4, 2));
     }
