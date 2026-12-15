@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sgf_cache::{LogicalBlockId, ReplicaLocation};
 
-use crate::core_app_residency::{CoreReplicaObservation, CoreResidencySnapshot};
+use crate::core_app_residency::CoreResidencySnapshot;
 
 fn replica_generation(location: &ReplicaLocation) -> u64 {
     match location {
