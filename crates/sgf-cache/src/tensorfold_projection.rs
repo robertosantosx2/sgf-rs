@@ -65,6 +65,8 @@ pub struct PoolEventEnvelope {
 pub struct PoolSnapshot {
     pub pool: PoolIdentity,
     pub through_sequence: u64,
+    /// All currently allocated slot lifetimes, including unmapped/pending-safe slots.
+    pub active_slots: Vec<SlotLifetime>,
     pub mappings: Vec<(LogicalPage, SlotLifetime)>,
     pub retained_snapshots: Vec<(u64, Vec<SlotLifetime>)>,
     pub reusable_slots: Vec<(SlotLifetime, ReuseKind)>,
@@ -80,6 +82,7 @@ pub struct PoolProjection {
     complete: bool,
     destroyed: bool,
     acquired: BTreeSet<SlotLifetime>,
+    highest_slot_generation: BTreeMap<u32, u64>,
     mappings: BTreeMap<LogicalPage, SlotLifetime>,
     snapshots: BTreeMap<u64, BTreeSet<SlotLifetime>>,
     reusable: BTreeMap<SlotLifetime, ReuseKind>,
@@ -117,6 +120,7 @@ impl PoolProjection {
             complete: true,
             destroyed: false,
             acquired: BTreeSet::new(),
+            highest_slot_generation: BTreeMap::new(),
             mappings: BTreeMap::new(),
             snapshots: BTreeMap::new(),
             reusable: BTreeMap::new(),
@@ -146,10 +150,11 @@ impl PoolProjection {
         match &envelope.event {
             PoolEvent::SlotAcquired { slot } => {
                 if slot.pool != self.pool || slot.slot_generation == 0 { return Err(ProjectionError::InvalidIdentity); }
-                // A reused index is valid only as a distinct lifetime generation.
-                if self.acquired.iter().any(|old| old.slot_index == slot.slot_index && old == slot) {
+                // A reused index must advance its lifetime generation strictly.
+                if self.highest_slot_generation.get(&slot.slot_index).is_some_and(|old| slot.slot_generation <= *old) {
                     return Err(ProjectionError::MappingConflict);
                 }
+                self.highest_slot_generation.insert(slot.slot_index, slot.slot_generation);
                 self.acquired.insert(*slot);
                 self.reusable.remove(slot);
             }
@@ -211,15 +216,22 @@ impl PoolProjection {
             return Err(ProjectionError::InvalidSnapshot);
         }
         let mut acquired = BTreeSet::new();
+        let mut highest_slot_generation = BTreeMap::new();
         let mut mappings = BTreeMap::new();
         let mut snapshots = BTreeMap::new();
         let mut reusable = BTreeMap::new();
 
+        for slot in &snapshot.active_slots {
+            if slot.pool != self.pool || slot.slot_generation == 0 { return Err(ProjectionError::InvalidSnapshot); }
+            acquired.insert(*slot);
+            highest_slot_generation.entry(slot.slot_index).and_modify(|g: &mut u64| *g = (*g).max(slot.slot_generation)).or_insert(slot.slot_generation);
+        }
         for (page, slot) in &snapshot.mappings {
             if page.pool != self.pool || slot.pool != self.pool || slot.slot_generation == 0 {
                 return Err(ProjectionError::InvalidSnapshot);
             }
             acquired.insert(*slot);
+            highest_slot_generation.entry(slot.slot_index).and_modify(|g: &mut u64| *g = (*g).max(slot.slot_generation)).or_insert(slot.slot_generation);
             if mappings.insert(*page, *slot).is_some() { return Err(ProjectionError::MappingConflict); }
         }
         for (id, slots) in &snapshot.retained_snapshots {
@@ -227,6 +239,7 @@ impl PoolProjection {
             for slot in slots {
                 if slot.pool != self.pool || slot.slot_generation == 0 { return Err(ProjectionError::InvalidSnapshot); }
                 acquired.insert(*slot);
+                highest_slot_generation.entry(slot.slot_index).and_modify(|g: &mut u64| *g = (*g).max(slot.slot_generation)).or_insert(slot.slot_generation);
             }
             snapshots.insert(*id, slots.iter().copied().collect());
         }
@@ -236,10 +249,12 @@ impl PoolProjection {
                 || snapshots.values().any(|held| held.contains(slot)
                 ) { return Err(ProjectionError::InvalidSnapshot); }
             acquired.insert(*slot);
+            highest_slot_generation.entry(slot.slot_index).and_modify(|g: &mut u64| *g = (*g).max(slot.slot_generation)).or_insert(slot.slot_generation);
             reusable.insert(*slot, *kind);
         }
 
         self.acquired = acquired;
+        self.highest_slot_generation = highest_slot_generation;
         self.mappings = mappings;
         self.snapshots = snapshots;
         self.reusable = reusable;
@@ -276,6 +291,16 @@ mod tests {
     }
 
     #[test]
+    fn slot_generation_cannot_move_backwards_after_reuse() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(4, 2) })).unwrap();
+        assert_eq!(
+            p.apply(&event(2, PoolEvent::SlotAcquired { slot: slot(4, 1) })),
+            Err(ProjectionError::MappingConflict)
+        );
+    }
+
+    #[test]
     fn duplicate_delivery_is_ignored_but_sequence_gap_requires_snapshot() {
         let mut p = PoolProjection::new(pool()).unwrap();
         let e = event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) });
@@ -292,7 +317,7 @@ mod tests {
         assert_eq!(p.apply(&event(3, PoolEvent::SlotAcquired { slot: slot(2, 1) })), Ok(ProjectionOutcome::NeedsSnapshot));
         p.reconcile(&PoolSnapshot {
             pool: pool(), through_sequence: 5,
-            mappings: vec![(page(0), slot(2, 1))],
+            active_slots: vec![slot(2, 1)], mappings: vec![(page(0), slot(2, 1))],
             retained_snapshots: vec![], reusable_slots: vec![],
             complete: true, synchronization_uncertain: false,
         }).unwrap();
@@ -335,7 +360,7 @@ mod tests {
 
         let mut q = PoolProjection::new(pool()).unwrap();
         assert_eq!(q.reconcile(&PoolSnapshot {
-            pool: pool(), through_sequence: 0, mappings: vec![], retained_snapshots: vec![],
+            pool: pool(), through_sequence: 0, active_slots: vec![], mappings: vec![], retained_snapshots: vec![],
             reusable_slots: vec![], complete: true, synchronization_uncertain: true,
         }), Err(ProjectionError::InvalidSnapshot));
     }
