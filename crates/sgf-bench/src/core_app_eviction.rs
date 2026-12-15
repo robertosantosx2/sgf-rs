@@ -2,7 +2,9 @@
 //!
 //! Validation is read-only and generation/sequence fenced. Acceptance is not a physical
 //! eviction: CoRE must still revalidate pins and allocator constraints and commit the event.
-use sgf_cache::{LogicalBlockId, ReplicaLocation};
+use sgf_cache::{
+    CorrelatedEvictionResponse, EventEnvelope, LogicalBlockId, ReplicaLocation, RuntimeEvent,
+};
 
 use crate::CoreReplicaResidencyState;
 use crate::core_app_replica_lifecycle::{CoreReplicaLifecycleKind, CoreReplicaLifecycleOperation};
@@ -20,6 +22,45 @@ pub struct CoreReplicaEvictionProposal {
     pub block: LogicalBlockId,
     /// Exact physical replica selected for possible reclamation.
     pub location: ReplicaLocation,
+}
+
+impl CoreReplicaEvictionProposal {
+    /// Encodes this APP proposal as an ordered CoRE request event.
+    ///
+    /// The caller supplies the next event sequence from the authoritative CoRE stream.
+    /// The processor validates it against observed_sequence and returns a response that
+    /// can be retrieved by proposal_id.
+    #[must_use]
+    pub fn request_envelope(&self, sequence: u64) -> EventEnvelope {
+        EventEnvelope::new(
+            sequence,
+            self.observed_generation,
+            RuntimeEvent::EvictionProposalRequested {
+                proposal_id: self.proposal_id,
+                observed_sequence: self.observed_sequence,
+                block: self.block,
+                location: self.location.clone(),
+            },
+        )
+    }
+
+    /// Encodes the allocator's completed physical retirement as a correlated CoRE event.
+    ///
+    /// Engine adapters must call this only after the exact physical operation has committed.
+    /// The processor independently checks the accepted proposal and current pin state.
+    #[must_use]
+    pub fn commit_confirmed_envelope(&self, sequence: u64) -> EventEnvelope {
+        EventEnvelope::new(
+            sequence,
+            self.observed_generation,
+            RuntimeEvent::EvictionCommitConfirmed {
+                proposal_id: self.proposal_id,
+                observed_sequence: self.observed_sequence,
+                block: self.block,
+                location: self.location.clone(),
+            },
+        )
+    }
 }
 
 /// CoRE's response to an APP eviction proposal.
@@ -120,6 +161,59 @@ impl std::fmt::Display for CoreReplicaEvictionResponseError {
 impl std::error::Error for CoreReplicaEvictionResponseError {}
 
 impl CoreReplicaEvictionResponse {
+    /// Converts the processor's correlated event response into APP's lifecycle contract.
+    ///
+    /// A committed processor response is expanded into an exact Retire operation. The APP
+    /// projection still changes only when that operation is ingested separately.
+    #[must_use]
+    pub fn from_processor_response(response: CorrelatedEvictionResponse) -> Self {
+        match response {
+            CorrelatedEvictionResponse::Accepted {
+                proposal_id,
+                generation,
+                sequence,
+            } => Self::Accepted {
+                proposal_id,
+                generation,
+                sequence,
+            },
+            CorrelatedEvictionResponse::RejectedPinned {
+                proposal_id,
+                generation,
+                sequence,
+            } => Self::RejectedPinned {
+                proposal_id,
+                generation,
+                sequence,
+            },
+            CorrelatedEvictionResponse::RejectedStale {
+                proposal_id,
+                current_generation,
+                current_sequence,
+            } => Self::RejectedStale {
+                proposal_id,
+                current_generation,
+                current_sequence,
+            },
+            CorrelatedEvictionResponse::Committed {
+                proposal_id,
+                generation,
+                sequence,
+                block,
+                location,
+            } => Self::Committed {
+                proposal_id,
+                operation: CoreReplicaLifecycleOperation {
+                    arena_generation: generation,
+                    sequence,
+                    block,
+                    location,
+                    kind: CoreReplicaLifecycleKind::Retire,
+                },
+            },
+        }
+    }
+
     /// Builds a committed response from an already-committed CoRE retirement operation.
     ///
     /// The operation must retire the exact proposed (logical block, physical replica) pair
@@ -550,5 +644,58 @@ mod tests {
                 ..
             }
         ));
+    }
+    #[test]
+    fn proposal_envelopes_and_processor_responses_preserve_correlation() {
+        let key = block(8);
+        let copy = location(80, 7);
+        let mut request = proposal(12, key, copy.clone());
+        request.proposal_id = 771;
+
+        let requested = request.request_envelope(13);
+        assert_eq!(requested.sequence, 13);
+        assert_eq!(requested.arena_generation, 7);
+        assert_eq!(
+            requested.event,
+            sgf_cache::RuntimeEvent::EvictionProposalRequested {
+                proposal_id: 771,
+                observed_sequence: 12,
+                block: key,
+                location: copy.clone(),
+            }
+        );
+        let committed = request.commit_confirmed_envelope(14);
+        assert_eq!(
+            committed.event,
+            sgf_cache::RuntimeEvent::EvictionCommitConfirmed {
+                proposal_id: 771,
+                observed_sequence: 12,
+                block: key,
+                location: copy.clone(),
+            }
+        );
+
+        let response = CoreReplicaEvictionResponse::from_processor_response(
+            sgf_cache::CorrelatedEvictionResponse::Committed {
+                proposal_id: 771,
+                generation: 7,
+                sequence: 14,
+                block: key,
+                location: copy.clone(),
+            },
+        );
+        assert_eq!(
+            response,
+            CoreReplicaEvictionResponse::Committed {
+                proposal_id: 771,
+                operation: CoreReplicaLifecycleOperation {
+                    arena_generation: 7,
+                    sequence: 14,
+                    block: key,
+                    location: copy,
+                    kind: CoreReplicaLifecycleKind::Retire,
+                },
+            }
+        );
     }
 }

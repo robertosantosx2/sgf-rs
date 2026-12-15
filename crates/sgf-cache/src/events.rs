@@ -6,7 +6,7 @@
 use crate::{CompatibilityManifest, LogicalBlockId, ReplicaLocation};
 
 /// Current runtime-event protocol version.
-pub const EVENT_PROTOCOL_VERSION: u16 = 1;
+pub const EVENT_PROTOCOL_VERSION: u16 = 2;
 
 /// One ordered event emitted by an engine adapter.
 #[non_exhaustive]
@@ -99,6 +99,34 @@ pub enum RuntimeEvent {
     /// Engine confirms physical reclamation has completed.
     EvictionCommitted {
         block: LogicalBlockId,
+        location: ReplicaLocation,
+    },
+    /// APP submits a correlated request to consider one exact physical replica for eviction.
+    ///
+    /// The envelope generation identifies the arena generation. observed_sequence is
+    /// the CoRE cursor APP used when constructing the proposal.
+    EvictionProposalRequested {
+        /// Caller-assigned correlation identifier; non-zero and unique per runtime.
+        proposal_id: u64,
+        /// Last CoRE sequence observed by APP before submitting this request.
+        observed_sequence: u64,
+        /// Exact logical block identity.
+        block: LogicalBlockId,
+        /// Exact physical replica selected by APP.
+        location: ReplicaLocation,
+    },
+    /// Engine reports that physical reclamation for an accepted proposal has completed.
+    ///
+    /// This event must be emitted only after the allocator has physically committed the
+    /// exact retirement. The processor verifies it against the accepted proposal ID.
+    EvictionCommitConfirmed {
+        /// Correlation identifier from the accepted proposal.
+        proposal_id: u64,
+        /// CoRE sequence APP observed when the proposal was submitted.
+        observed_sequence: u64,
+        /// Exact logical block identity.
+        block: LogicalBlockId,
+        /// Exact physical replica that was physically reclaimed.
         location: ReplicaLocation,
     },
     /// A request session has ended.
@@ -217,6 +245,12 @@ impl EventEnvelope {
             RuntimeEvent::TransferAborted { transfer_id } if *transfer_id == 0 => {
                 return Err(EventError::InvalidIdentifier);
             }
+            RuntimeEvent::EvictionProposalRequested { proposal_id, .. }
+            | RuntimeEvent::EvictionCommitConfirmed { proposal_id, .. }
+                if *proposal_id == 0 =>
+            {
+                return Err(EventError::InvalidIdentifier);
+            }
             _ => {}
         }
         Ok(())
@@ -231,7 +265,7 @@ mod tests {
     fn manifest() -> CompatibilityManifest {
         CompatibilityManifest {
             engine: "test-engine".into(),
-            runtime_abi: "event-v1".into(),
+            runtime_abi: "event-v2".into(),
             runtime_build: "build-1".into(),
             model_fingerprint: "model".into(),
             model_config_fingerprint: "config".into(),
@@ -379,6 +413,45 @@ mod tests {
         );
         assert_eq!(
             event.validate(Some(9), 0),
+            Err(EventError::InvalidIdentifier)
+        );
+    }
+    #[test]
+    fn correlated_eviction_events_require_nonzero_proposal_ids() {
+        let block = crate::LogicalBlockId {
+            namespace: NamespaceDigest(Digest([1; 32])),
+            prefix_digest: Digest([2; 32]),
+        };
+        let location = ReplicaLocation::Host {
+            object: 1,
+            generation: 9,
+        };
+        let requested = envelope(
+            2,
+            9,
+            RuntimeEvent::EvictionProposalRequested {
+                proposal_id: 0,
+                observed_sequence: 1,
+                block,
+                location: location.clone(),
+            },
+        );
+        assert_eq!(
+            requested.validate(Some(9), 1),
+            Err(EventError::InvalidIdentifier)
+        );
+        let committed = envelope(
+            2,
+            9,
+            RuntimeEvent::EvictionCommitConfirmed {
+                proposal_id: 0,
+                observed_sequence: 1,
+                block,
+                location,
+            },
+        );
+        assert_eq!(
+            committed.validate(Some(9), 1),
             Err(EventError::InvalidIdentifier)
         );
     }

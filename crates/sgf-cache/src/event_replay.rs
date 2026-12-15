@@ -33,6 +33,8 @@ pub enum EventReplayError {
     UnknownPin,
     /// An eviction proposal targets a pinned replica.
     PinnedReplica,
+    /// A proposal identifier has already been used in this runtime generation.
+    DuplicateProposal,
     /// A transfer identifier is already active.
     DuplicateTransfer,
     /// A transfer identifier is not active.
@@ -61,6 +63,7 @@ impl std::fmt::Display for EventReplayError {
             Self::StaleReplicaGeneration => "replica belongs to a different arena generation",
             Self::UnknownPin => "pin release has no matching acquired pin",
             Self::PinnedReplica => "pinned replica cannot be selected for eviction",
+            Self::DuplicateProposal => "eviction proposal identifier was already used",
             Self::DuplicateTransfer => "transfer identifier is already active",
             Self::UnknownTransfer => "transfer identifier is not active",
             Self::TransferRejected => {
@@ -68,7 +71,7 @@ impl std::fmt::Display for EventReplayError {
             }
             Self::EvictionRejected => "engine-confirmed eviction could not remove the replica",
             Self::RuntimeBusy => {
-                "runtime cannot stop while sessions, pins, or transfers remain active"
+                "runtime cannot stop while sessions, pins, transfers, or accepted eviction proposals remain active"
             }
         };
         formatter.write_str(message)
@@ -121,7 +124,13 @@ pub enum CorrelatedEvictionResponse {
         current_sequence: Option<u64>,
     },
     /// Exact target was retired by the supplied authoritative event.
-    Committed { proposal_id: u64, sequence: u64 },
+    Committed {
+        proposal_id: u64,
+        generation: u64,
+        sequence: u64,
+        block: LogicalBlockId,
+        location: ReplicaLocation,
+    },
 }
 
 /// Snapshot of event-replay counters and currently active state.
@@ -169,6 +178,8 @@ pub struct RuntimeEventProcessor {
     sessions: BTreeSet<String>,
     transfers: BTreeMap<u64, (LogicalBlockId, TransferTxn)>,
     pins: BTreeMap<(LogicalBlockId, ReplicaLocation), u32>,
+    pending_eviction_proposals: BTreeMap<u64, CorrelatedEvictionProposal>,
+    eviction_responses: BTreeMap<u64, CorrelatedEvictionResponse>,
     counters: EventReplayMetrics,
 }
 
@@ -333,10 +344,114 @@ impl RuntimeEventProcessor {
                 self.counters.eviction_proposals =
                     self.counters.eviction_proposals.saturating_add(1);
             }
+            RuntimeEvent::EvictionProposalRequested {
+                proposal_id,
+                observed_sequence,
+                block,
+                location,
+            } => {
+                if self.eviction_responses.contains_key(proposal_id) {
+                    return Err(EventReplayError::DuplicateProposal);
+                }
+                let proposal = CorrelatedEvictionProposal {
+                    proposal_id: *proposal_id,
+                    observed_generation: envelope.arena_generation,
+                    observed_sequence: *observed_sequence,
+                    block: *block,
+                    location: location.clone(),
+                };
+                let response = if *observed_sequence != self.last_sequence
+                    || location_generation(location) != envelope.arena_generation
+                    || !self.contains_replica(block, location)
+                {
+                    CorrelatedEvictionResponse::RejectedStale {
+                        proposal_id: *proposal_id,
+                        current_generation: self.generation,
+                        current_sequence: self.generation.map(|_| self.last_sequence),
+                    }
+                } else if self.pins.contains_key(&(*block, location.clone())) {
+                    CorrelatedEvictionResponse::RejectedPinned {
+                        proposal_id: *proposal_id,
+                        generation: envelope.arena_generation,
+                        sequence: self.last_sequence,
+                    }
+                } else {
+                    self.pending_eviction_proposals
+                        .insert(*proposal_id, proposal);
+                    CorrelatedEvictionResponse::Accepted {
+                        proposal_id: *proposal_id,
+                        generation: envelope.arena_generation,
+                        sequence: envelope.sequence,
+                    }
+                };
+                self.eviction_responses.insert(*proposal_id, response);
+                self.counters.eviction_proposals =
+                    self.counters.eviction_proposals.saturating_add(1);
+            }
+            RuntimeEvent::EvictionCommitConfirmed {
+                proposal_id,
+                observed_sequence,
+                block,
+                location,
+            } => {
+                let proposal = self
+                    .pending_eviction_proposals
+                    .get(proposal_id)
+                    .ok_or(EventReplayError::EvictionRejected)?;
+                if proposal.observed_sequence != *observed_sequence
+                    || proposal.observed_generation != envelope.arena_generation
+                    || proposal.block != *block
+                    || proposal.location != *location
+                    || location_generation(location) != envelope.arena_generation
+                {
+                    return Err(EventReplayError::EvictionRejected);
+                }
+                if self.pins.contains_key(&(*block, location.clone())) {
+                    self.eviction_responses.insert(
+                        *proposal_id,
+                        CorrelatedEvictionResponse::RejectedPinned {
+                            proposal_id: *proposal_id,
+                            generation: envelope.arena_generation,
+                            sequence: self.last_sequence,
+                        },
+                    );
+                    return Err(EventReplayError::PinnedReplica);
+                }
+                if !self.directory.evict_unpinned_replica(block, location) {
+                    return Err(EventReplayError::EvictionRejected);
+                }
+                self.pending_eviction_proposals.remove(proposal_id);
+                self.eviction_responses.insert(
+                    *proposal_id,
+                    CorrelatedEvictionResponse::Committed {
+                        proposal_id: *proposal_id,
+                        generation: envelope.arena_generation,
+                        sequence: envelope.sequence,
+                        block: *block,
+                        location: location.clone(),
+                    },
+                );
+                self.reject_pending_eviction_proposals_for_target(
+                    block,
+                    location,
+                    Some(*proposal_id),
+                    envelope.arena_generation,
+                    envelope.sequence,
+                );
+                self.counters.evictions_committed =
+                    self.counters.evictions_committed.saturating_add(1);
+            }
             RuntimeEvent::EvictionCommitted { block, location } => {
                 if !self.directory.evict_unpinned_replica(block, location) {
                     return Err(EventReplayError::EvictionRejected);
                 }
+                self.reject_pending_eviction_proposals_for_target(
+                    block,
+                    location,
+                    None,
+                    envelope.arena_generation,
+                    envelope.sequence,
+                );
                 self.counters.evictions_committed =
                     self.counters.evictions_committed.saturating_add(1);
             }
@@ -346,11 +461,16 @@ impl RuntimeEventProcessor {
                 }
             }
             RuntimeEvent::RuntimeStopped => {
-                if !self.sessions.is_empty() || !self.transfers.is_empty() || !self.pins.is_empty()
+                if !self.sessions.is_empty()
+                    || !self.transfers.is_empty()
+                    || !self.pins.is_empty()
+                    || !self.pending_eviction_proposals.is_empty()
                 {
                     return Err(EventReplayError::RuntimeBusy);
                 }
                 self.directory = ResidencyDirectory::default();
+                self.pending_eviction_proposals.clear();
+                self.eviction_responses.clear();
                 self.generation = None;
                 self.last_sequence = 0;
                 self.counters.events = self.counters.events.saturating_add(1);
@@ -441,7 +561,10 @@ impl RuntimeEventProcessor {
         self.apply(envelope)?;
         Ok(CorrelatedEvictionResponse::Committed {
             proposal_id: proposal.proposal_id,
+            generation: envelope.arena_generation,
             sequence: envelope.sequence,
+            block: proposal.block,
+            location: proposal.location.clone(),
         })
     }
 
@@ -465,6 +588,12 @@ impl RuntimeEventProcessor {
         self.last_sequence
     }
 
+    /// Returns the latest correlated response for a proposal identifier, if known.
+    #[must_use]
+    pub fn eviction_response(&self, proposal_id: u64) -> Option<&CorrelatedEvictionResponse> {
+        self.eviction_responses.get(&proposal_id)
+    }
+
     /// Returns whether a logical block currently has a registered physical replica.
     #[must_use]
     pub fn contains_replica(&self, block: &LogicalBlockId, location: &ReplicaLocation) -> bool {
@@ -485,6 +614,37 @@ impl RuntimeEventProcessor {
             .unwrap_or_default()
     }
 
+    fn reject_pending_eviction_proposals_for_target(
+        &mut self,
+        block: &LogicalBlockId,
+        location: &ReplicaLocation,
+        except_proposal_id: Option<u64>,
+        generation: u64,
+        sequence: u64,
+    ) {
+        let invalidated = self
+            .pending_eviction_proposals
+            .iter()
+            .filter(|(proposal_id, proposal)| {
+                Some(**proposal_id) != except_proposal_id
+                    && proposal.block == *block
+                    && proposal.location == *location
+            })
+            .map(|(proposal_id, _)| *proposal_id)
+            .collect::<Vec<_>>();
+        for proposal_id in invalidated {
+            self.pending_eviction_proposals.remove(&proposal_id);
+            self.eviction_responses.insert(
+                proposal_id,
+                CorrelatedEvictionResponse::RejectedStale {
+                    proposal_id,
+                    current_generation: Some(generation),
+                    current_sequence: Some(sequence),
+                },
+            );
+        }
+    }
+
     fn refresh_live_metrics(&mut self) {
         self.counters.logical_blocks = self.directory.logical_blocks();
         self.counters.active_sessions = self.sessions.len();
@@ -499,7 +659,9 @@ fn event_replica_location(event: &RuntimeEvent) -> Option<&ReplicaLocation> {
         | RuntimeEvent::PinAcquired { location, .. }
         | RuntimeEvent::PinReleased { location, .. }
         | RuntimeEvent::EvictionProposed { location, .. }
-        | RuntimeEvent::EvictionCommitted { location, .. } => Some(location),
+        | RuntimeEvent::EvictionCommitted { location, .. }
+        | RuntimeEvent::EvictionProposalRequested { location, .. }
+        | RuntimeEvent::EvictionCommitConfirmed { location, .. } => Some(location),
         RuntimeEvent::TransferStarted { source, .. } => Some(source),
         _ => None,
     }
@@ -520,7 +682,7 @@ mod tests {
     fn manifest() -> crate::CompatibilityManifest {
         crate::CompatibilityManifest {
             engine: "test-engine".into(),
-            runtime_abi: "event-v1".into(),
+            runtime_abi: "event-v2".into(),
             runtime_build: "build-1".into(),
             model_fingerprint: "model".into(),
             model_config_fingerprint: "config".into(),
@@ -1003,7 +1165,10 @@ mod tests {
             committed,
             CorrelatedEvictionResponse::Committed {
                 proposal_id: 7001,
+                generation: 9,
                 sequence: 3,
+                block: id,
+                location: location.clone(),
             }
         );
         assert!(!processor.contains_replica(&id, &location));
@@ -1073,5 +1238,268 @@ mod tests {
             Err(EventReplayError::EvictionRejected)
         );
         assert_eq!(processor.last_sequence(), 3);
+    }
+    #[test]
+    fn correlated_proposal_event_returns_response_and_commit_preserves_exact_target() {
+        let mut processor = RuntimeEventProcessor::new();
+        started(&mut processor);
+        let id = block();
+        let location = host(9);
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+
+        processor
+            .apply(&event(
+                3,
+                RuntimeEvent::EvictionProposalRequested {
+                    proposal_id: 501,
+                    observed_sequence: 2,
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        assert_eq!(
+            processor.eviction_response(501),
+            Some(&CorrelatedEvictionResponse::Accepted {
+                proposal_id: 501,
+                generation: 9,
+                sequence: 3,
+            })
+        );
+        assert!(processor.contains_replica(&id, &location));
+        assert_eq!(
+            processor.apply(&event(
+                4,
+                RuntimeEvent::EvictionCommitConfirmed {
+                    proposal_id: 501,
+                    observed_sequence: 2,
+                    block: id,
+                    location: ReplicaLocation::Host {
+                        object: 10,
+                        generation: 9,
+                    },
+                },
+            )),
+            Err(EventReplayError::EvictionRejected)
+        );
+        assert_eq!(processor.last_sequence(), 3);
+
+        processor
+            .apply(&event(
+                4,
+                RuntimeEvent::PinAcquired {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        assert_eq!(
+            processor.apply(&event(
+                5,
+                RuntimeEvent::EvictionCommitConfirmed {
+                    proposal_id: 501,
+                    observed_sequence: 2,
+                    block: id,
+                    location: location.clone(),
+                },
+            )),
+            Err(EventReplayError::PinnedReplica)
+        );
+        assert_eq!(processor.last_sequence(), 4);
+        assert_eq!(
+            processor.eviction_response(501),
+            Some(&CorrelatedEvictionResponse::RejectedPinned {
+                proposal_id: 501,
+                generation: 9,
+                sequence: 4,
+            })
+        );
+        processor
+            .apply(&event(
+                5,
+                RuntimeEvent::PinReleased {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                6,
+                RuntimeEvent::EvictionCommitConfirmed {
+                    proposal_id: 501,
+                    observed_sequence: 2,
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        assert_eq!(
+            processor.eviction_response(501),
+            Some(&CorrelatedEvictionResponse::Committed {
+                proposal_id: 501,
+                generation: 9,
+                sequence: 6,
+                block: id,
+                location: location.clone(),
+            })
+        );
+        assert!(!processor.contains_replica(&id, &location));
+        assert_eq!(processor.metrics().evictions_committed, 1);
+    }
+
+    #[test]
+    fn correlated_proposals_report_pinned_stale_duplicate_and_reject_unmatched_commit() {
+        let mut processor = RuntimeEventProcessor::new();
+        started(&mut processor);
+        let id = block();
+        let location = host(9);
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                3,
+                RuntimeEvent::PinAcquired {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                4,
+                RuntimeEvent::EvictionProposalRequested {
+                    proposal_id: 502,
+                    observed_sequence: 3,
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        assert_eq!(
+            processor.eviction_response(502),
+            Some(&CorrelatedEvictionResponse::RejectedPinned {
+                proposal_id: 502,
+                generation: 9,
+                sequence: 3,
+            })
+        );
+
+        processor
+            .apply(&event(
+                5,
+                RuntimeEvent::EvictionProposalRequested {
+                    proposal_id: 503,
+                    observed_sequence: 2,
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        assert_eq!(
+            processor.eviction_response(503),
+            Some(&CorrelatedEvictionResponse::RejectedStale {
+                proposal_id: 503,
+                current_generation: Some(9),
+                current_sequence: Some(4),
+            })
+        );
+        assert_eq!(
+            processor.apply(&event(
+                6,
+                RuntimeEvent::EvictionProposalRequested {
+                    proposal_id: 502,
+                    observed_sequence: 5,
+                    block: id,
+                    location: location.clone(),
+                },
+            )),
+            Err(EventReplayError::DuplicateProposal)
+        );
+        assert_eq!(processor.last_sequence(), 5);
+        assert!(processor.contains_replica(&id, &location));
+        assert_eq!(
+            processor.apply(&event(
+                6,
+                RuntimeEvent::EvictionCommitConfirmed {
+                    proposal_id: 999,
+                    observed_sequence: 3,
+                    block: id,
+                    location,
+                },
+            )),
+            Err(EventReplayError::EvictionRejected)
+        );
+        assert_eq!(processor.last_sequence(), 5);
+    }
+    #[test]
+    fn correlated_commit_resolves_other_accepted_proposals_for_same_replica() {
+        let mut processor = RuntimeEventProcessor::new();
+        started(&mut processor);
+        let id = block();
+        let location = host(9);
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        for (sequence, proposal_id, observed_sequence) in [(3, 601, 2), (4, 602, 3)] {
+            processor
+                .apply(&event(
+                    sequence,
+                    RuntimeEvent::EvictionProposalRequested {
+                        proposal_id,
+                        observed_sequence,
+                        block: id,
+                        location: location.clone(),
+                    },
+                ))
+                .unwrap();
+            assert!(matches!(
+                processor.eviction_response(proposal_id),
+                Some(CorrelatedEvictionResponse::Accepted { .. })
+            ));
+        }
+        processor
+            .apply(&event(
+                5,
+                RuntimeEvent::EvictionCommitConfirmed {
+                    proposal_id: 601,
+                    observed_sequence: 2,
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        assert!(matches!(
+            processor.eviction_response(602),
+            Some(CorrelatedEvictionResponse::RejectedStale {
+                current_sequence: Some(5),
+                ..
+            })
+        ));
+        assert!(!processor.contains_replica(&id, &location));
+        processor
+            .apply(&event(6, RuntimeEvent::RuntimeStopped))
+            .unwrap();
     }
 }
