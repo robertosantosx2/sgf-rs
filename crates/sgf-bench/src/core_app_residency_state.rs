@@ -44,10 +44,9 @@ impl std::fmt::Display for CoreReplicaResidencyError {
                 formatter,
                 "CoRE sequence {observed} is older than accepted sequence {current}"
             ),
-            Self::ConflictingSequence { sequence } => write!(
-                formatter,
-                "different CoRE inputs claim sequence {sequence}"
-            ),
+            Self::ConflictingSequence { sequence } => {
+                write!(formatter, "different CoRE inputs claim sequence {sequence}")
+            }
             Self::InvalidCoverage => {
                 formatter.write_str("CoRE snapshot coverage is not strictly ordered and unique")
             }
