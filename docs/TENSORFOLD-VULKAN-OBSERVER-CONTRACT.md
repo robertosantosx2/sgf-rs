@@ -193,3 +193,19 @@ The first implementation should be reviewed against the current upstream main co
 - CoRE engine-adapter boundary: docs/CORE-ENGINE-ADAPTER-CONTRACT.md
 - SGF-RS: https://github.com/robertosantosx2/sgf-rs
 - TensorFold #2444: https://github.com/ashhart/TensorFold/issues/2444
+
+
+## 11. Upstream freshness check (2026-12-15)
+
+After drafting this contract, upstream main advanced to `b1beef3946a03f14751eefc2614789fbd388b3b8`. The ten-commit delta from `88b4e863bb57ba0504ba7abfd74a3e256cc78ed1` changes `engines/vulkan_tf/src/paged_kv.zig` but does not add an observer or a public lifecycle API.
+
+The reviewed paged-KV delta adds checked arithmetic for sparse-bind counts, guards page-slot release against out-of-range/zero-ref inputs, checks slab growth against u32 exhaustion, makes snapshot deinitialization idempotent, and makes snapshot/restore reference increments checked with rollback on partial failure. It also adds host regression tests for sparse-bind count overflow, double snapshot deinit, release underflow/OOB, invalid snapshots and reference-count overflow.
+
+The changes strengthen the existing allocator's error handling; they do not add pool generations, slot-lifetime generations, exported logical-to-physical mappings, lifecycle sequencing, overflow recovery, or a read-only observer. The public C header, DMA lifetime tracker and server-slot source were unchanged in this ten-commit comparison. The observer/API gap therefore remains.
+
+This is a source-level freshness check, not a complete re-audit of every TensorFold subsystem. Before any upstream implementation, refresh main again and inspect every touched lifecycle file. The current checked pin is not a permanent integration pin.
+
+- [Current upstream main](https://github.com/ashhart/TensorFold/commit/b1beef3946a03f14751eefc2614789fbd388b3b8)
+- [Paged-KV source at the checked pin](https://github.com/ashhart/TensorFold/blob/b1beef3946a03f14751eefc2614789fbd388b3b8/engines/vulkan_tf/src/paged_kv.zig)
+- [DMA lifetime source at the checked pin](https://github.com/ashhart/TensorFold/blob/b1beef3946a03f14751eefc2614789fbd388b3b8/engines/vulkan_tf/src/gpu_dma_lifetime.zig)
+- [Public Vulkan C ABI at the checked pin](https://github.com/ashhart/TensorFold/blob/b1beef3946a03f14751eefc2614789fbd388b3b8/engines/vulkan_tf/include/vulkan_tf.h)
