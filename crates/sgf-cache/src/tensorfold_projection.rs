@@ -129,6 +129,7 @@ pub enum ProjectionError {
     UnknownMapping,
     UnknownSnapshot,
     SlotStillReferenced,
+    SlotUnavailable,
     Destroyed,
 }
 
@@ -226,9 +227,13 @@ impl PoolProjection {
             }
             PoolEvent::PageMapped { page, slot } => {
                 if page.pool != self.pool
-                    || (slot.pool != self.pool || !self.acquired.contains(slot))
+                    || slot.pool != self.pool
+                    || !self.acquired.contains(slot)
                 {
                     return Err(ProjectionError::UnknownSlot);
+                }
+                if self.reusable.contains_key(slot) {
+                    return Err(ProjectionError::SlotUnavailable);
                 }
                 if self
                     .mappings
@@ -252,10 +257,15 @@ impl PoolProjection {
             }
             PoolEvent::CopyOnWrite { page, old, new } => {
                 if page.pool != self.pool
-                    || (old.pool != self.pool || !self.acquired.contains(old))
-                    || (new.pool != self.pool || !self.acquired.contains(new))
+                    || old.pool != self.pool
+                    || !self.acquired.contains(old)
+                    || new.pool != self.pool
+                    || !self.acquired.contains(new)
                 {
                     return Err(ProjectionError::UnknownSlot);
+                }
+                if self.reusable.contains_key(new) {
+                    return Err(ProjectionError::SlotUnavailable);
                 }
                 if old == new || self.mappings.get(page) != Some(old) {
                     return Err(ProjectionError::MappingConflict);
@@ -276,6 +286,9 @@ impl PoolProjection {
                     }
                     if slot.pool != self.pool || !self.acquired.contains(slot) {
                         return Err(ProjectionError::UnknownSlot);
+                    }
+                    if self.reusable.contains_key(slot) {
+                        return Err(ProjectionError::SlotUnavailable);
                     }
                     if retained.insert(*page, *slot).is_some() {
                         return Err(ProjectionError::MappingConflict);
@@ -644,6 +657,42 @@ mod tests {
             },
         ))
         .unwrap();
+    }
+
+    #[test]
+    fn reusable_slot_cannot_be_remapped_or_retained() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) }))
+            .unwrap();
+        p.apply(&event(
+            2,
+            PoolEvent::SlotReusable {
+                slot: slot(1, 1),
+                kind: ReuseKind::PoolCapacityReusable,
+            },
+        ))
+        .unwrap();
+
+        assert_eq!(
+            p.apply(&event(
+                3,
+                PoolEvent::PageMapped {
+                    page: page(0),
+                    slot: slot(1, 1),
+                },
+            )),
+            Err(ProjectionError::SlotUnavailable)
+        );
+        assert_eq!(
+            p.apply(&event(
+                3,
+                PoolEvent::SnapshotRetained {
+                    snapshot_id: 7,
+                    mappings: vec![(page(0), slot(1, 1))],
+                },
+            )),
+            Err(ProjectionError::SlotUnavailable)
+        );
     }
 
     #[test]
