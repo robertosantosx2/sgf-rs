@@ -151,3 +151,10 @@ Before implementing a concrete adapter:
 - run the engine's own CI and target-runtime validation separately from SGF-RS CI.
 
 Until these conditions are met, this repository claims only the typed replay contract and this adapter boundary—not live engine integration, physical eviction, GPU safety, or performance.
+
+
+## 10. Selected engine: TensorFold Vulkan
+
+The first concrete target is upstream [ashhart/TensorFold](https://github.com/ashhart/TensorFold), backend `engines/vulkan_tf`. The source-level audit, exact upstream revision, existing paged-KV ownership model, public API gap, and staged observer/control plan are documented in [TensorFold Vulkan adapter audit](TENSORFOLD-VULKAN-ADAPTER-AUDIT.md).
+
+That audit is a design constraint for implementation: current public C ABI does not expose page lifecycle; page IDs are reused without a per-slot generation; page release returns capacity to TensorFold's slab pool rather than necessarily returning VRAM to the driver; and GPU queue/DMA lifetime must be respected. The first implementation must therefore be read-only lifecycle instrumentation owned by TensorFold, followed by an SGF projection. Physical eviction control is explicitly deferred until that seam and its Vulkan-device conformance tests exist.
