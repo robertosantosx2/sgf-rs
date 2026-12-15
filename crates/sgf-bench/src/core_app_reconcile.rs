@@ -1,6 +1,6 @@
 //! Generation-fenced reconciliation of read-only CoRE residency snapshots.
- //!
- //! This projection is deliberately separate from TieredCache: it tracks exact physical
+//!
+//! This projection is deliberately separate from TieredCache: it tracks exact physical
  //! replicas but does not allocate, transfer, promote, or evict any physical storage.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -103,10 +103,7 @@ impl CoreResidencyReconciler {
 
     /// Returns all currently projected physical replicas for one logical block.
     #[must_use]
-    pub fn replicas_for(
-        &self,
-        block: &LogicalBlockId,
-    ) -> Option<&BTreeSet<ReplicaLocation>> {
+    pub fn replicas_for(&self, block: &LogicalBlockId) -> Option<&BTreeSet<ReplicaLocation>> {
         self.replicas.get(block)
     }
 
@@ -140,7 +137,11 @@ impl CoreResidencyReconciler {
             return Err(CoreResidencyReconcileError::InvalidCoverage);
         }
 
-        let covered = snapshot.observed_blocks.iter().copied().collect::<BTreeSet<_>>();
+        let covered = snapshot
+            .observed_blocks
+            .iter()
+            .copied()
+            .collect::<BTreeSet<_>>();
         let mut observed = BTreeMap::<LogicalBlockId, BTreeSet<ReplicaLocation>>::new();
         for replica in &snapshot.replicas {
             if replica.arena_generation != snapshot.arena_generation
@@ -195,6 +196,11 @@ impl CoreResidencyReconciler {
         };
         let mut outcome = CoreResidencyReconcileOutcome {
             generation_changed,
+            replicas_removed: if generation_changed {
+                self.replicas.values().map(BTreeSet::len).sum()
+            } else {
+                0
+            },
             ..CoreResidencyReconcileOutcome::default()
         };
 
@@ -328,7 +334,10 @@ mod tests {
             projection.reconcile(&conflicting),
             Err(CoreResidencyReconcileError::ConflictingSequence { sequence: 7 })
         );
-        assert_eq!(projection.replicas_for(&key).unwrap(), &BTreeSet::from([copy]));
+        assert_eq!(
+            projection.replicas_for(&key).unwrap(),
+            &BTreeSet::from([copy])
+        );
     }
 
     #[test]
@@ -372,8 +381,11 @@ mod tests {
             .unwrap();
         assert!(result.generation_changed);
         assert_eq!(result.replicas_added, 1);
-        assert_eq!(result.replicas_removed, 0);
-        assert_eq!(projection.replicas_for(&key).unwrap(), &BTreeSet::from([new_copy]));
+        assert_eq!(result.replicas_removed, 1);
+        assert_eq!(
+            projection.replicas_for(&key).unwrap(),
+            &BTreeSet::from([new_copy])
+        );
         assert_eq!(projection.last_sequence(), Some(1));
     }
 
