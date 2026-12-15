@@ -7,13 +7,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::core_app_replica_lifecycle::{
-    CoreReplicaLifecycleKind, CoreReplicaLifecycleOperation,
-};
+use crate::core_app_replica_lifecycle::{CoreReplicaLifecycleKind, CoreReplicaLifecycleOperation};
 use crate::core_app_residency::CoreResidencySnapshot;
-use crate::core_app_residency_state::{
-    CoreReplicaResidencyError, CoreReplicaResidencyState,
-};
+use crate::core_app_residency_state::{CoreReplicaResidencyError, CoreReplicaResidencyState};
 use crate::core_replay::CoreReplayTrace;
 use crate::tiered::{TieredAccessError, TieredCache, TieredConfig, TieredMetrics};
 use sgf_cache::{
@@ -117,7 +113,9 @@ impl std::fmt::Display for CoreAppEventError {
             Self::Core(error) => write!(formatter, "CoRE event replay failed: {error}"),
             Self::App(error) => write!(formatter, "APP event adaptation failed: {error}"),
             Self::Residency(error) => write!(formatter, "APP residency projection failed: {error}"),
-            Self::Observation(error) => write!(formatter, "CoRE residency snapshot failed: {error}"),
+            Self::Observation(error) => {
+                write!(formatter, "CoRE residency snapshot failed: {error}")
+            }
             Self::AdapterInvariant => {
                 formatter.write_str("validated CoRE transfer has no adapter-side ticket")
             }
@@ -200,8 +198,7 @@ impl CoreAppEventAdapter {
         let mut block_ids = BTreeMap::<LogicalBlockId, u64>::new();
         let mut session_ids = BTreeMap::<String, u64>::new();
         let mut known_blocks = BTreeSet::<LogicalBlockId>::new();
-        let mut pending_transfers =
-            BTreeMap::<u64, (LogicalBlockId, ReplicaLocation)>::new();
+        let mut pending_transfers = BTreeMap::<u64, (LogicalBlockId, ReplicaLocation)>::new();
         let mut next_block_id = 1_u64;
         let mut next_session_id = 1_u64;
         let mut prefix_frontiers = Vec::new();
@@ -571,11 +568,9 @@ mod tests {
     #[test]
     fn runtime_shutdown_invalidates_unified_residency_handles() {
         let mut trace = synthetic_transfer_trace();
-        trace.events.push(EventEnvelope::new(
-            12,
-            9,
-            RuntimeEvent::RuntimeStopped,
-        ));
+        trace
+            .events
+            .push(EventEnvelope::new(12, 9, RuntimeEvent::RuntimeStopped));
         let result = CoreAppEventAdapter {
             instance: 0,
             tiered_config: TieredConfig {
