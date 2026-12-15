@@ -125,6 +125,7 @@ The correlated APP-to-CoRE eviction event contract is specified separately in [C
 ## 9. Selected concrete engine: TensorFold Vulkan
 
 The first engine target is upstream [ashhart/TensorFold](https://github.com/ashhart/TensorFold), specifically its Vulkan paged-KV path. See [the pinned source audit and staged adapter plan](TENSORFOLD-VULKAN-ADAPTER-AUDIT.md). The first implementation gate is read-only page lifecycle instrumentation owned by TensorFold; SGF must not call the private pool allocator or claim physical eviction through the current C ABI.
+
 ## 10. Implementation sequence
 
 1. Freeze this engine-neutral contract and the three adapter maps.
