@@ -12,6 +12,7 @@ pub use tensorfold_projection::{
     LogicalPage as TensorFoldLogicalPage, PoolEvent as TensorFoldPoolEvent,
     PoolEventEnvelope as TensorFoldPoolEventEnvelope, PoolIdentity as TensorFoldPoolIdentity,
     PoolProjection as TensorFoldPoolProjection, PoolSnapshot as TensorFoldPoolSnapshot,
+    project_core_replicas as project_tensorfold_replicas, PageVersion as TensorFoldPageVersion,
     ProjectionError as TensorFoldProjectionError, ProjectionOutcome as TensorFoldProjectionOutcome,
     ReuseKind as TensorFoldReuseKind, SlotLifetime as TensorFoldSlotLifetime,
 };
