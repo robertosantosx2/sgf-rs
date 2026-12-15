@@ -168,7 +168,9 @@ impl CoreReplicaResidencyState {
                         ..Default::default()
                     });
                 }
-                return Err(CoreReplicaResidencyError::ConflictingSequence { sequence: current });
+                return Err(CoreReplicaResidencyError::ConflictingSequence {
+                    sequence: current,
+                });
             }
             _ => {}
         }
