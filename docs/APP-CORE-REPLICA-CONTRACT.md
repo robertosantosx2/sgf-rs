@@ -148,9 +148,14 @@ and exact logical/physical target; the envelope carries the arena generation and
 CoRE sequence. `RuntimeEventProcessor` records the correlated admission response, retains
 accepted proposals until resolution, and exposes the response by proposal ID. A commit event
 is accepted only for a previously accepted proposal with the exact same target and
-observation. CoRE rechecks the pin and directory state at commit time, so an intervening pin
-or target mismatch cannot retire the replica. APP can convert the processor response into
-its lifecycle response type and ingest the resulting exact `Retire` operation separately.
+observation. The processor rechecks the pin and directory state when replaying the commit
+confirmation, rejecting an inconsistent trace without advancing its cursor. A production
+engine adapter must also revalidate pins and allocator constraints atomically immediately
+before the physical action; it must not reclaim a replica merely because the proposal was
+accepted. A commit-time pin rejection is correlated back to the same proposal ID, and the
+accepted proposal remains retryable after the pin is released. APP can convert the processor
+response into its lifecycle response type and ingest the resulting exact `Retire` operation
+separately.
 
 This is now an end-to-end typed event contract within the in-process replay harness; it is
 not a network/process transport, a production engine adapter, or a live allocator
