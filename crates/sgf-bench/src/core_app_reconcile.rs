@@ -13,6 +13,9 @@ fn replica_generation(location: &ReplicaLocation) -> u64 {
     match location {
         ReplicaLocation::InstanceHbm { generation, .. }
         | ReplicaLocation::Host { generation, .. } => *generation,
+        ReplicaLocation::TensorFoldVulkan {
+            arena_generation, ..
+        } => *arena_generation,
     }
 }
 
