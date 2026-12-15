@@ -163,11 +163,7 @@ mod tests {
         assert_eq!(initial.observed_at_sequence, 1);
         assert!(initial.replicas.is_empty());
 
-        let invalid = processor.apply(&EventEnvelope::new(
-            1,
-            9,
-            RuntimeEvent::RuntimeStopped,
-        ));
+        let invalid = processor.apply(&EventEnvelope::new(1, 9, RuntimeEvent::RuntimeStopped));
         assert!(invalid.is_err());
         let after_rejection = CoreResidencySnapshot::capture(&processor, &[block()])
             .expect("runtime remains observable after rejected event");
