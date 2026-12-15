@@ -537,6 +537,14 @@ pub fn project_core_replicas(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Digest, NamespaceDigest};
+
+    fn logical_block(n: u8) -> LogicalBlockId {
+        LogicalBlockId {
+            namespace: NamespaceDigest(Digest([1; 32])),
+            prefix_digest: Digest([n; 32]),
+        }
+    }
 
     fn pool() -> PoolIdentity {
         PoolIdentity {
@@ -911,6 +919,203 @@ mod tests {
                 }
             ))
             .is_err()
+        );
+    }
+
+    #[test]
+    fn core_projection_preserves_cow_snapshot_versions_and_full_slot_identity() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 4) }))
+            .unwrap();
+        p.apply(&event(2, PoolEvent::SlotAcquired { slot: slot(2, 9) }))
+            .unwrap();
+        p.apply(&event(
+            3,
+            PoolEvent::PageMapped {
+                page: page(0),
+                slot: slot(1, 4),
+            },
+        ))
+        .unwrap();
+        p.apply(&event(
+            4,
+            PoolEvent::SnapshotRetained {
+                snapshot_id: 44,
+                mappings: vec![(page(0), slot(1, 4))],
+            },
+        ))
+        .unwrap();
+        p.apply(&event(
+            5,
+            PoolEvent::CopyOnWrite {
+                page: page(0),
+                old: slot(1, 4),
+                new: slot(2, 9),
+            },
+        ))
+        .unwrap();
+
+        let logical_blocks = BTreeMap::from([
+            (
+                PageVersion {
+                    snapshot_id: None,
+                    page: page(0),
+                },
+                logical_block(2),
+            ),
+            (
+                PageVersion {
+                    snapshot_id: Some(44),
+                    page: page(0),
+                },
+                logical_block(1),
+            ),
+        ]);
+        let replicas = project_core_replicas(&p, 17, &logical_blocks).unwrap();
+
+        assert_eq!(replicas.len(), 2);
+        assert!(replicas.contains(&(
+            logical_block(2),
+            ReplicaLocation::TensorFoldVulkan {
+                runtime_instance: 1,
+                arena_generation: 17,
+                pool_id: 7,
+                pool_generation: 3,
+                slot_index: 2,
+                slot_generation: 9,
+            },
+        )));
+        assert!(replicas.contains(&(
+            logical_block(1),
+            ReplicaLocation::TensorFoldVulkan {
+                runtime_instance: 1,
+                arena_generation: 17,
+                pool_id: 7,
+                pool_generation: 3,
+                slot_index: 1,
+                slot_generation: 4,
+            },
+        )));
+    }
+
+    #[test]
+    fn core_projection_preserves_multiple_physical_replicas_of_one_block() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) }))
+            .unwrap();
+        p.apply(&event(2, PoolEvent::SlotAcquired { slot: slot(2, 1) }))
+            .unwrap();
+        p.apply(&event(
+            3,
+            PoolEvent::PageMapped {
+                page: page(0),
+                slot: slot(1, 1),
+            },
+        ))
+        .unwrap();
+        p.apply(&event(
+            4,
+            PoolEvent::SnapshotRetained {
+                snapshot_id: 8,
+                mappings: vec![(page(1), slot(2, 1))],
+            },
+        ))
+        .unwrap();
+
+        let block = logical_block(7);
+        let logical_blocks = BTreeMap::from([
+            (
+                PageVersion {
+                    snapshot_id: None,
+                    page: page(0),
+                },
+                block,
+            ),
+            (
+                PageVersion {
+                    snapshot_id: Some(8),
+                    page: page(1),
+                },
+                block,
+            ),
+        ]);
+        let replicas = project_core_replicas(&p, 17, &logical_blocks).unwrap();
+        assert_eq!(replicas.len(), 2);
+        assert!(replicas.iter().all(|(id, _)| *id == block));
+    }
+
+    #[test]
+    fn core_projection_rejects_one_physical_slot_claimed_by_different_blocks() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) }))
+            .unwrap();
+        p.apply(&event(
+            2,
+            PoolEvent::PageMapped {
+                page: page(0),
+                slot: slot(1, 1),
+            },
+        ))
+        .unwrap();
+        p.apply(&event(
+            3,
+            PoolEvent::PageMapped {
+                page: page(1),
+                slot: slot(1, 1),
+            },
+        ))
+        .unwrap();
+        let logical_blocks = BTreeMap::from([
+            (
+                PageVersion {
+                    snapshot_id: None,
+                    page: page(0),
+                },
+                logical_block(1),
+            ),
+            (
+                PageVersion {
+                    snapshot_id: None,
+                    page: page(1),
+                },
+                logical_block(2),
+            ),
+        ]);
+        assert_eq!(
+            project_core_replicas(&p, 17, &logical_blocks),
+            Err(ProjectionError::PhysicalIdentityConflict)
+        );
+    }
+
+    #[test]
+    fn core_projection_fails_closed_for_missing_content_identity_or_incomplete_state() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) }))
+            .unwrap();
+        p.apply(&event(
+            2,
+            PoolEvent::PageMapped {
+                page: page(0),
+                slot: slot(1, 1),
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            project_core_replicas(&p, 17, &BTreeMap::new()),
+            Err(ProjectionError::UnresolvedLogicalPage)
+        );
+        assert_eq!(
+            project_core_replicas(&p, 0, &BTreeMap::new()),
+            Err(ProjectionError::InvalidArenaGeneration)
+        );
+
+        assert_eq!(
+            p.apply(&event(4, PoolEvent::SlotAcquired { slot: slot(2, 1) })),
+            Ok(ProjectionOutcome::NeedsSnapshot)
+        );
+        assert_eq!(
+            project_core_replicas(&p, 17, &BTreeMap::new()),
+            Err(ProjectionError::IncompleteProjection)
         );
     }
 
