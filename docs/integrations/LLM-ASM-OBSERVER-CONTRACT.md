@@ -60,7 +60,7 @@ All integers are little-endian. The wire record is fixed-size and contains no po
 | `event_sequence` | u64 | Monotonic per producer/generation |
 | `request_key` | u64 | Opaque caller-assigned request/session correlation key |
 | `slot` | u32 | Scheduler slot, or `u32::MAX` if not applicable |
-| `slot_version` | u64 | Version copied from work row or observed slot; zero if unavailable |
+| `slot_version` | u64 | Version copied from a work row; zero when no work-row version is available |
 | `position` | u32 | Absolute token position, or zero if not applicable |
 | `token_count` | u32 | Token count/length relevant to event |
 | `result` | i64 | Scheduler return value/status |
@@ -73,14 +73,14 @@ The exact Rust representation must use explicit integer fields and byte-level de
 
 V1 records only facts available at executor call boundaries:
 
-- `ArenaCreated`: successful `sb_create`; assigns a new generation and records configured capacities supplied by the caller in a later optional metadata record.
+- `ArenaCreated`: successful `sb_create`; assigns a new generation; arena capacities are not part of this event envelope.
 - `ArenaDestroyed`: emitted after `sb_destroy`; closes the generation.
 - `RequestAdmitted`: `sb_admit` result with request key, slot and admitted prompt/decode bounds.
 - `PrefixMatched`: `sb_match` result and requested token count; the result is the authoritative matched length.
 - `PrefixPublished`: `sb_publish` result; the result is the authoritative retained length.
 - `WorkPlanned`: one record per copied work row, including kind, position, count and version.
 - `WorkCompleted`: `sb_complete` result correlated to the exact copied work row/version.
-- `SlotMutated`: successful extend/truncate/clone with resulting length/version when the executor can read them through public accessors.
+- `SlotMutated`: successful extend/truncate/clone with resulting length read via `sb_length`; `slot_version` remains zero because v1 has no public version getter outside work rows.
 - `SlotReleased`: `sb_release` result and pre-release request/slot correlation.
 - `CacheEvictionObserved`: `sb_evict` result (pages reclaimed), not an invented victim identity.
 - `ArenaCapacityObserved`: sampled `sb_free_blocks` value.
