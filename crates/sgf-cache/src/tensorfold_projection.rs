@@ -358,18 +358,12 @@ impl PoolProjection {
             snapshots.insert(*id, slots.iter().copied().collect());
         }
         for (slot, kind) in &snapshot.reusable_slots {
-            if slot.pool != self.pool
-                || slot.slot_generation == 0
-                || mappings.values().any(|mapped| mapped == slot)
+            if mappings.values().any(|mapped| mapped == slot)
                 || snapshots.values().any(|held| held.contains(slot))
             {
                 return Err(ProjectionError::InvalidSnapshot);
             }
-            acquired.insert(*slot);
-            highest_slot_generation
-                .entry(slot.slot_index)
-                .and_modify(|g: &mut u64| *g = (*g).max(slot.slot_generation))
-                .or_insert(slot.slot_generation);
+            add_slot(*slot)?;
             reusable.insert(*slot, *kind);
         }
 
@@ -705,6 +699,24 @@ mod tests {
             p.reconcile(&snapshot),
             Err(ProjectionError::InvalidSnapshot)
         );
+        assert_eq!(p.last_sequence(), 0);
+        assert!(p.is_complete());
+    }
+
+    #[test]
+    fn snapshot_rejects_reusable_slot_with_conflicting_lifetime() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        let snapshot = PoolSnapshot {
+            pool: pool(),
+            through_sequence: 4,
+            active_slots: vec![slot(4, 1)],
+            mappings: vec![],
+            retained_snapshots: vec![],
+            reusable_slots: vec![(slot(4, 2), ReuseKind::PoolCapacityReusable)],
+            complete: true,
+            synchronization_uncertain: false,
+        };
+        assert_eq!(p.reconcile(&snapshot), Err(ProjectionError::InvalidSnapshot));
         assert_eq!(p.last_sequence(), 0);
         assert!(p.is_complete());
     }
