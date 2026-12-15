@@ -42,7 +42,9 @@ impl std::fmt::Display for CoreResidencyObservationError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::RuntimeNotStarted => formatter.write_str("CoRE runtime is not started"),
-            Self::ZeroObservationSequence => formatter.write_str("observation sequence must be non-zero"),
+            Self::ZeroObservationSequence => {
+                formatter.write_str("observation sequence must be non-zero")
+            }
         }
     }
 }
