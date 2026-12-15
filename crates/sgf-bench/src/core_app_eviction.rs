@@ -125,10 +125,10 @@ impl CoreReplicaResidencyState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::CoreReplicaResidencyState;
     use crate::core_app_replica_lifecycle::{
         CoreReplicaLifecycleKind, CoreReplicaLifecycleOperation,
     };
-    use crate::CoreReplicaResidencyState;
     use sgf_cache::{Digest, NamespaceDigest};
 
     fn block(value: u8) -> LogicalBlockId {
