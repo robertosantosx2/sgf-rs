@@ -141,6 +141,7 @@ Only `Committed` may be treated as confirmation of physical reclamation. APP mus
 ingest the corresponding lifecycle operation through `CoreReplicaResidencyState`; building
 a response object does not mutate its projection.
 
+The runtime event protocol is version 2 for this additive correlated lifecycle contract.
 The versioned `RuntimeEvent` stream now carries `EvictionProposalRequested` and
 `EvictionCommitConfirmed` events. Both include the caller's `proposal_id`, observed sequence,
 and exact logical/physical target; the envelope carries the arena generation and ordered
