@@ -600,14 +600,14 @@ mod tests {
         .unwrap();
         assert_eq!(p.mappings().get(&page(0)), Some(&slot(2, 1)));
         assert!(
-            !p.apply(&event(
+            p.apply(&event(
                 6,
                 PoolEvent::SlotReusable {
                     slot: slot(1, 1),
                     kind: ReuseKind::PoolCapacityReusable
                 }
             ))
-            .is_ok()
+            .is_err()
         );
         p.apply(&event(6, PoolEvent::SnapshotReleased { snapshot_id: 9 }))
             .unwrap();
