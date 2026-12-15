@@ -71,7 +71,7 @@ impl std::fmt::Display for EventReplayError {
             }
             Self::EvictionRejected => "engine-confirmed eviction could not remove the replica",
             Self::RuntimeBusy => {
-                "runtime cannot stop while sessions, pins, or transfers remain active"
+                "runtime cannot stop while sessions, pins, transfers, or accepted eviction proposals remain active"
             }
         };
         formatter.write_str(message)
@@ -435,7 +435,10 @@ impl RuntimeEventProcessor {
                 }
             }
             RuntimeEvent::RuntimeStopped => {
-                if !self.sessions.is_empty() || !self.transfers.is_empty() || !self.pins.is_empty()
+                if !self.sessions.is_empty()
+                    || !self.transfers.is_empty()
+                    || !self.pins.is_empty()
+                    || !self.pending_eviction_proposals.is_empty()
                 {
                     return Err(EventReplayError::RuntimeBusy);
                 }
