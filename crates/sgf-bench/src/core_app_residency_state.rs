@@ -6,10 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sgf_cache::{LogicalBlockId, ReplicaLocation};
 
+use crate::core_app_replica_lifecycle::{CoreReplicaLifecycleKind, CoreReplicaLifecycleOperation};
 use crate::core_app_residency::CoreResidencySnapshot;
-use crate::core_app_replica_lifecycle::{
-    CoreReplicaLifecycleKind, CoreReplicaLifecycleOperation,
-};
 
 fn location_generation(location: &ReplicaLocation) -> u64 {
     match location {
@@ -80,15 +78,21 @@ pub struct CoreReplicaResidencyState {
 impl CoreReplicaResidencyState {
     /// Creates an empty unified projection.
     #[must_use]
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     /// Returns the active arena generation.
     #[must_use]
-    pub const fn generation(&self) -> Option<u64> { self.generation }
+    pub const fn generation(&self) -> Option<u64> {
+        self.generation
+    }
 
     /// Returns the shared accepted sequence cursor.
     #[must_use]
-    pub const fn last_sequence(&self) -> Option<u64> { self.last_sequence }
+    pub const fn last_sequence(&self) -> Option<u64> {
+        self.last_sequence
+    }
 
     /// Returns the projected physical replicas for one logical block.
     #[must_use]
@@ -98,7 +102,9 @@ impl CoreReplicaResidencyState {
 
     /// Returns the number of logical blocks with at least one replica.
     #[must_use]
-    pub fn logical_blocks(&self) -> usize { self.replicas.len() }
+    pub fn logical_blocks(&self) -> usize {
+        self.replicas.len()
+    }
 
     /// Returns the total number of projected physical replicas.
     #[must_use]
@@ -118,7 +124,11 @@ impl CoreReplicaResidencyState {
         if snapshot.observed_blocks.windows(2).any(|w| w[0] >= w[1]) {
             return Err(CoreReplicaResidencyError::InvalidCoverage);
         }
-        let covered = snapshot.observed_blocks.iter().copied().collect::<BTreeSet<_>>();
+        let covered = snapshot
+            .observed_blocks
+            .iter()
+            .copied()
+            .collect::<BTreeSet<_>>();
         let mut observed = BTreeMap::<LogicalBlockId, BTreeSet<ReplicaLocation>>::new();
         for replica in &snapshot.replicas {
             if replica.arena_generation != snapshot.arena_generation
@@ -128,33 +138,56 @@ impl CoreReplicaResidencyState {
             {
                 return Err(CoreReplicaResidencyError::InvalidSnapshotReplica);
             }
-            observed.entry(replica.block).or_default().insert(replica.location.clone());
+            observed
+                .entry(replica.block)
+                .or_default()
+                .insert(replica.location.clone());
         }
 
         let generation_changed = match self.generation {
-            Some(current) if snapshot.arena_generation < current =>
-                return Err(CoreReplicaResidencyError::StaleGeneration { current, observed: snapshot.arena_generation }),
+            Some(current) if snapshot.arena_generation < current => {
+                return Err(CoreReplicaResidencyError::StaleGeneration {
+                    current,
+                    observed: snapshot.arena_generation,
+                });
+            }
             Some(current) => snapshot.arena_generation > current,
             None => true,
         };
         if !generation_changed {
             if let Some(current) = self.last_sequence {
                 if snapshot.observed_at_sequence < current {
-                    return Err(CoreReplicaResidencyError::StaleSequence { current, observed: snapshot.observed_at_sequence });
+                    return Err(CoreReplicaResidencyError::StaleSequence {
+                        current,
+                        observed: snapshot.observed_at_sequence,
+                    });
                 }
                 if snapshot.observed_at_sequence == current {
                     if self.last_snapshot.as_ref() == Some(snapshot) {
-                        return Ok(CoreResidencySnapshotOutcome { idempotent: true, ..Default::default() });
+                        return Ok(CoreResidencySnapshotOutcome {
+                            idempotent: true,
+                            ..Default::default()
+                        });
                     }
-                    return Err(CoreReplicaResidencyError::ConflictingSequence { sequence: current });
+                    return Err(CoreReplicaResidencyError::ConflictingSequence {
+                        sequence: current,
+                    });
                 }
             }
         }
 
-        let mut next = if generation_changed { BTreeMap::new() } else { self.replicas.clone() };
+        let mut next = if generation_changed {
+            BTreeMap::new()
+        } else {
+            self.replicas.clone()
+        };
         let mut outcome = CoreResidencySnapshotOutcome {
             generation_changed,
-            replicas_removed: if generation_changed { self.physical_replicas() } else { 0 },
+            replicas_removed: if generation_changed {
+                self.physical_replicas()
+            } else {
+                0
+            },
             ..Default::default()
         };
         for block in &snapshot.observed_blocks {
@@ -163,7 +196,9 @@ impl CoreReplicaResidencyState {
             outcome.replicas_added += current.difference(&previous).count();
             outcome.replicas_removed += previous.difference(&current).count();
             outcome.replicas_unchanged += current.intersection(&previous).count();
-            if !current.is_empty() { next.insert(*block, current); }
+            if !current.is_empty() {
+                next.insert(*block, current);
+            }
         }
         self.replicas = next;
         self.generation = Some(snapshot.arena_generation);
@@ -184,41 +219,61 @@ impl CoreReplicaResidencyState {
         let embedded = location_generation(&operation.location);
         if embedded != operation.arena_generation {
             return Err(CoreReplicaResidencyError::GenerationMismatch {
-                operation: operation.arena_generation, location: embedded,
+                operation: operation.arena_generation,
+                location: embedded,
             });
         }
         let generation_changed = match self.generation {
-            Some(current) if operation.arena_generation < current =>
-                return Err(CoreReplicaResidencyError::StaleGeneration { current, observed: operation.arena_generation }),
+            Some(current) if operation.arena_generation < current => {
+                return Err(CoreReplicaResidencyError::StaleGeneration {
+                    current,
+                    observed: operation.arena_generation,
+                });
+            }
             Some(current) => operation.arena_generation > current,
             None => true,
         };
         if !generation_changed {
             if let Some(current) = self.last_sequence {
                 if operation.sequence < current {
-                    return Err(CoreReplicaResidencyError::StaleSequence { current, observed: operation.sequence });
+                    return Err(CoreReplicaResidencyError::StaleSequence {
+                        current,
+                        observed: operation.sequence,
+                    });
                 }
                 if operation.sequence == current {
                     if self.last_operation.as_ref() == Some(operation) {
                         return Ok(CoreResidencyEventOutcome::Idempotent);
                     }
-                    return Err(CoreReplicaResidencyError::ConflictingSequence { sequence: current });
+                    return Err(CoreReplicaResidencyError::ConflictingSequence {
+                        sequence: current,
+                    });
                 }
             }
         }
-        if generation_changed { self.replicas.clear(); }
+        if generation_changed {
+            self.replicas.clear();
+        }
         let replicas = self.replicas.entry(operation.block).or_default();
         let outcome = match operation.kind {
             CoreReplicaLifecycleKind::Publish => {
-                if replicas.insert(operation.location.clone()) { CoreResidencyEventOutcome::Published }
-                else { CoreResidencyEventOutcome::Noop }
+                if replicas.insert(operation.location.clone()) {
+                    CoreResidencyEventOutcome::Published
+                } else {
+                    CoreResidencyEventOutcome::Noop
+                }
             }
             CoreReplicaLifecycleKind::Retire => {
-                if replicas.remove(&operation.location) { CoreResidencyEventOutcome::Retired }
-                else { CoreResidencyEventOutcome::Noop }
+                if replicas.remove(&operation.location) {
+                    CoreResidencyEventOutcome::Retired
+                } else {
+                    CoreResidencyEventOutcome::Noop
+                }
             }
         };
-        if replicas.is_empty() { self.replicas.remove(&operation.block); }
+        if replicas.is_empty() {
+            self.replicas.remove(&operation.block);
+        }
         self.generation = Some(operation.arena_generation);
         self.last_sequence = Some(operation.sequence);
         self.last_snapshot = None;
@@ -234,21 +289,53 @@ mod tests {
     use sgf_cache::{Digest, NamespaceDigest};
 
     fn block(n: u8) -> LogicalBlockId {
-        LogicalBlockId { namespace: NamespaceDigest(Digest([1; 32])), prefix_digest: Digest([n; 32]) }
-    }
-    fn location(n: u64, generation: u64) -> ReplicaLocation {
-        ReplicaLocation::InstanceHbm { instance: 0, allocation: n, generation }
-    }
-    fn snapshot(generation: u64, sequence: u64, blocks: Vec<LogicalBlockId>, replicas: Vec<(LogicalBlockId, ReplicaLocation)>) -> CoreResidencySnapshot {
-        CoreResidencySnapshot {
-            arena_generation: generation, observed_at_sequence: sequence, observed_blocks: blocks,
-            replicas: replicas.into_iter().map(|(block, location)| CoreReplicaObservation {
-                block, location, arena_generation: generation, observed_at_sequence: sequence,
-            }).collect(),
+        LogicalBlockId {
+            namespace: NamespaceDigest(Digest([1; 32])),
+            prefix_digest: Digest([n; 32]),
         }
     }
-    fn event(generation: u64, sequence: u64, block: LogicalBlockId, location: ReplicaLocation, kind: CoreReplicaLifecycleKind) -> CoreReplicaLifecycleOperation {
-        CoreReplicaLifecycleOperation { arena_generation: generation, sequence, block, location, kind }
+    fn location(n: u64, generation: u64) -> ReplicaLocation {
+        ReplicaLocation::InstanceHbm {
+            instance: 0,
+            allocation: n,
+            generation,
+        }
+    }
+    fn snapshot(
+        generation: u64,
+        sequence: u64,
+        blocks: Vec<LogicalBlockId>,
+        replicas: Vec<(LogicalBlockId, ReplicaLocation)>,
+    ) -> CoreResidencySnapshot {
+        CoreResidencySnapshot {
+            arena_generation: generation,
+            observed_at_sequence: sequence,
+            observed_blocks: blocks,
+            replicas: replicas
+                .into_iter()
+                .map(|(block, location)| CoreReplicaObservation {
+                    block,
+                    location,
+                    arena_generation: generation,
+                    observed_at_sequence: sequence,
+                })
+                .collect(),
+        }
+    }
+    fn event(
+        generation: u64,
+        sequence: u64,
+        block: LogicalBlockId,
+        location: ReplicaLocation,
+        kind: CoreReplicaLifecycleKind,
+    ) -> CoreReplicaLifecycleOperation {
+        CoreReplicaLifecycleOperation {
+            arena_generation: generation,
+            sequence,
+            block,
+            location,
+            kind,
+        }
     }
 
     #[test]
@@ -257,10 +344,30 @@ mod tests {
         let first = location(1, 4);
         let second = location(2, 4);
         let mut state = CoreReplicaResidencyState::new();
-        state.reconcile_snapshot(&snapshot(4, 5, vec![key], vec![(key, first.clone())])).unwrap();
-        assert_eq!(state.apply_event(&event(4, 6, key, second.clone(), CoreReplicaLifecycleKind::Publish)), Ok(CoreResidencyEventOutcome::Published));
-        assert_eq!(state.reconcile_snapshot(&snapshot(4, 5, vec![key], vec![(key, first.clone())])), Err(CoreReplicaResidencyError::StaleSequence { current: 6, observed: 5 }));
-        assert_eq!(state.replicas_for(&key), Some(&BTreeSet::from([first, second])));
+        state
+            .reconcile_snapshot(&snapshot(4, 5, vec![key], vec![(key, first.clone())]))
+            .unwrap();
+        assert_eq!(
+            state.apply_event(&event(
+                4,
+                6,
+                key,
+                second.clone(),
+                CoreReplicaLifecycleKind::Publish
+            )),
+            Ok(CoreResidencyEventOutcome::Published)
+        );
+        assert_eq!(
+            state.reconcile_snapshot(&snapshot(4, 5, vec![key], vec![(key, first.clone())])),
+            Err(CoreReplicaResidencyError::StaleSequence {
+                current: 6,
+                observed: 5
+            })
+        );
+        assert_eq!(
+            state.replicas_for(&key),
+            Some(&BTreeSet::from([first, second]))
+        );
     }
 
     #[test]
@@ -268,8 +375,22 @@ mod tests {
         let key = block(2);
         let copy = location(3, 4);
         let mut state = CoreReplicaResidencyState::new();
-        state.apply_event(&event(4, 8, key, copy.clone(), CoreReplicaLifecycleKind::Publish)).unwrap();
-        assert_eq!(state.reconcile_snapshot(&snapshot(4, 7, vec![key], vec![])), Err(CoreReplicaResidencyError::StaleSequence { current: 8, observed: 7 }));
+        state
+            .apply_event(&event(
+                4,
+                8,
+                key,
+                copy.clone(),
+                CoreReplicaLifecycleKind::Publish,
+            ))
+            .unwrap();
+        assert_eq!(
+            state.reconcile_snapshot(&snapshot(4, 7, vec![key], vec![])),
+            Err(CoreReplicaResidencyError::StaleSequence {
+                current: 8,
+                observed: 7
+            })
+        );
         assert_eq!(state.replicas_for(&key), Some(&BTreeSet::from([copy])));
     }
 
@@ -281,7 +402,16 @@ mod tests {
         let mut state = CoreReplicaResidencyState::new();
         state.reconcile_snapshot(&accepted).unwrap();
         assert!(state.reconcile_snapshot(&accepted).unwrap().idempotent);
-        assert_eq!(state.apply_event(&event(4, 9, key, copy.clone(), CoreReplicaLifecycleKind::Retire)), Err(CoreReplicaResidencyError::ConflictingSequence { sequence: 9 }));
+        assert_eq!(
+            state.apply_event(&event(
+                4,
+                9,
+                key,
+                copy.clone(),
+                CoreReplicaLifecycleKind::Retire
+            )),
+            Err(CoreReplicaResidencyError::ConflictingSequence { sequence: 9 })
+        );
         assert_eq!(state.replicas_for(&key), Some(&BTreeSet::from([copy])));
     }
 
@@ -293,13 +423,45 @@ mod tests {
         let b = location(6, 4);
         let other = location(7, 4);
         let mut state = CoreReplicaResidencyState::new();
-        state.reconcile_snapshot(&snapshot(4, 1, vec![covered, outside], vec![(covered, a.clone()), (covered, b.clone()), (outside, other.clone())])).unwrap();
-        state.reconcile_snapshot(&snapshot(4, 2, vec![covered], vec![])).unwrap();
+        state
+            .reconcile_snapshot(&snapshot(
+                4,
+                1,
+                vec![covered, outside],
+                vec![
+                    (covered, a.clone()),
+                    (covered, b.clone()),
+                    (outside, other.clone()),
+                ],
+            ))
+            .unwrap();
+        state
+            .reconcile_snapshot(&snapshot(4, 2, vec![covered], vec![]))
+            .unwrap();
         assert!(state.replicas_for(&covered).is_none());
         assert_eq!(state.replicas_for(&outside), Some(&BTreeSet::from([other])));
-        state.apply_event(&event(4, 3, outside, location(8, 4), CoreReplicaLifecycleKind::Publish)).unwrap();
-        state.apply_event(&event(4, 4, outside, location(8, 4), CoreReplicaLifecycleKind::Retire)).unwrap();
-        assert_eq!(state.replicas_for(&outside), Some(&BTreeSet::from([location(7, 4)])));
+        state
+            .apply_event(&event(
+                4,
+                3,
+                outside,
+                location(8, 4),
+                CoreReplicaLifecycleKind::Publish,
+            ))
+            .unwrap();
+        state
+            .apply_event(&event(
+                4,
+                4,
+                outside,
+                location(8, 4),
+                CoreReplicaLifecycleKind::Retire,
+            ))
+            .unwrap();
+        assert_eq!(
+            state.replicas_for(&outside),
+            Some(&BTreeSet::from([location(7, 4)]))
+        );
     }
 
     #[test]
@@ -308,12 +470,26 @@ mod tests {
         let old = location(9, 4);
         let new = location(9, 5);
         let mut state = CoreReplicaResidencyState::new();
-        state.reconcile_snapshot(&snapshot(4, 50, vec![key], vec![(key, old)])).unwrap();
-        assert_eq!(state.apply_event(&event(5, 1, key, new.clone(), CoreReplicaLifecycleKind::Publish)), Ok(CoreResidencyEventOutcome::Published));
+        state
+            .reconcile_snapshot(&snapshot(4, 50, vec![key], vec![(key, old)]))
+            .unwrap();
+        assert_eq!(
+            state.apply_event(&event(
+                5,
+                1,
+                key,
+                new.clone(),
+                CoreReplicaLifecycleKind::Publish
+            )),
+            Ok(CoreResidencyEventOutcome::Published)
+        );
         assert_eq!(state.replicas_for(&key), Some(&BTreeSet::from([new])));
         let before = state.physical_replicas();
         let malformed = snapshot(5, 2, vec![key, key], vec![]);
-        assert_eq!(state.reconcile_snapshot(&malformed), Err(CoreReplicaResidencyError::InvalidCoverage));
+        assert_eq!(
+            state.reconcile_snapshot(&malformed),
+            Err(CoreReplicaResidencyError::InvalidCoverage)
+        );
         assert_eq!(state.physical_replicas(), before);
         assert_eq!(state.last_sequence(), Some(1));
     }
