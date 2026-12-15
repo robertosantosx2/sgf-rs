@@ -716,7 +716,10 @@ mod tests {
             complete: true,
             synchronization_uncertain: false,
         };
-        assert_eq!(p.reconcile(&snapshot), Err(ProjectionError::InvalidSnapshot));
+        assert_eq!(
+            p.reconcile(&snapshot),
+            Err(ProjectionError::InvalidSnapshot)
+        );
         assert_eq!(p.last_sequence(), 0);
         assert!(p.is_complete());
     }
