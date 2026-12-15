@@ -212,7 +212,8 @@ impl PoolProjection {
     /// Replace local state from a complete, internally consistent authoritative snapshot.
     pub fn reconcile(&mut self, snapshot: &PoolSnapshot) -> Result<(), ProjectionError> {
         if snapshot.pool != self.pool { return Err(ProjectionError::WrongPool); }
-        if !snapshot.complete || snapshot.synchronization_uncertain || self.destroyed {
+        if !snapshot.complete || snapshot.synchronization_uncertain || self.destroyed
+            || snapshot.through_sequence < self.last_sequence {
             return Err(ProjectionError::InvalidSnapshot);
         }
         let mut acquired = BTreeSet::new();
@@ -325,6 +326,20 @@ mod tests {
         assert!(p.is_complete());
         assert_eq!(p.mappings().get(&page(0)), Some(&slot(2, 1)));
         assert_eq!(p.apply(&event(6, PoolEvent::PageUnmapped { page: page(0), prior: slot(2, 1) })), Ok(ProjectionOutcome::Applied));
+    }
+
+    #[test]
+    fn stale_snapshot_watermark_cannot_roll_projection_back() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) })).unwrap();
+        assert_eq!(
+            p.reconcile(&PoolSnapshot {
+                pool: pool(), through_sequence: 0, active_slots: vec![], mappings: vec![],
+                retained_snapshots: vec![], reusable_slots: vec![],
+                complete: true, synchronization_uncertain: false,
+            }),
+            Err(ProjectionError::InvalidSnapshot)
+        );
     }
 
     #[test]
