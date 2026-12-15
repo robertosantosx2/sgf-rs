@@ -1210,41 +1210,74 @@ mod tests {
         let events = vec![
             event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) }),
             event(2, PoolEvent::SlotAcquired { slot: slot(2, 1) }),
-            event(3, PoolEvent::PageMapped { page: page(0), slot: slot(1, 1) }),
-            event(4, PoolEvent::SnapshotRetained {
-                snapshot_id: 44,
-                mappings: vec![(page(0), slot(1, 1))],
-            }),
-            event(5, PoolEvent::CopyOnWrite {
-                page: page(0),
-                old: slot(1, 1),
-                new: slot(2, 1),
-            }),
+            event(
+                3,
+                PoolEvent::PageMapped {
+                    page: page(0),
+                    slot: slot(1, 1),
+                },
+            ),
+            event(
+                4,
+                PoolEvent::SnapshotRetained {
+                    snapshot_id: 44,
+                    mappings: vec![(page(0), slot(1, 1))],
+                },
+            ),
+            event(
+                5,
+                PoolEvent::CopyOnWrite {
+                    page: page(0),
+                    old: slot(1, 1),
+                    new: slot(2, 1),
+                },
+            ),
             event(6, PoolEvent::SnapshotRestored { snapshot_id: 44 }),
             event(7, PoolEvent::SnapshotReleased { snapshot_id: 44 }),
-            event(8, PoolEvent::PageUnmapped { page: page(0), prior: slot(1, 1) }),
-            event(9, PoolEvent::SlotReusable {
-                slot: slot(1, 1),
-                kind: ReuseKind::PoolCapacityReusable,
-            }),
+            event(
+                8,
+                PoolEvent::PageUnmapped {
+                    page: page(0),
+                    prior: slot(1, 1),
+                },
+            ),
+            event(
+                9,
+                PoolEvent::SlotReusable {
+                    slot: slot(1, 1),
+                    kind: ReuseKind::PoolCapacityReusable,
+                },
+            ),
             event(10, PoolEvent::SlotAcquired { slot: slot(1, 2) }),
-            event(11, PoolEvent::PageMapped { page: page(0), slot: slot(1, 2) }),
-            event(12, PoolEvent::PageMapped { page: page(1), slot: slot(2, 1) }),
+            event(
+                11,
+                PoolEvent::PageMapped {
+                    page: page(0),
+                    slot: slot(1, 2),
+                },
+            ),
+            event(
+                12,
+                PoolEvent::PageMapped {
+                    page: page(1),
+                    slot: slot(2, 1),
+                },
+            ),
         ];
 
         // The uninterrupted observer consumer is the reference result.
         let mut uninterrupted = PoolProjection::new(pool()).unwrap();
         for envelope in &events {
-            assert_eq!(uninterrupted.apply(envelope), Ok(ProjectionOutcome::Applied));
+            assert_eq!(
+                uninterrupted.apply(envelope),
+                Ok(ProjectionOutcome::Applied)
+            );
         }
 
         // A consumer that loses events fails closed, then replaces its state from
         // the pool owner's authoritative snapshot at sequence 11.
         let mut recovered = PoolProjection::new(pool()).unwrap();
-        assert_eq!(
-            recovered.apply(&events[0]),
-            Ok(ProjectionOutcome::Applied)
-        );
+        assert_eq!(recovered.apply(&events[0]), Ok(ProjectionOutcome::Applied));
         assert_eq!(
             recovered.apply(&events[2]),
             Ok(ProjectionOutcome::NeedsSnapshot)
@@ -1271,8 +1304,20 @@ mod tests {
         // The same exact content identities produce the same CoRE replica set
         // regardless of whether state was reached by replay or snapshot repair.
         let logical_blocks = BTreeMap::from([
-            (PageVersion { snapshot_id: None, page: page(0) }, logical_block(10)),
-            (PageVersion { snapshot_id: None, page: page(1) }, logical_block(11)),
+            (
+                PageVersion {
+                    snapshot_id: None,
+                    page: page(0),
+                },
+                logical_block(10),
+            ),
+            (
+                PageVersion {
+                    snapshot_id: None,
+                    page: page(1),
+                },
+                logical_block(11),
+            ),
         ]);
         assert_eq!(
             project_core_replicas(&recovered, 23, &logical_blocks).unwrap(),
@@ -1285,27 +1330,60 @@ mod tests {
         let mut p = PoolProjection::new(pool()).unwrap();
         p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(7, 1) }))
             .unwrap();
-        p.apply(&event(2, PoolEvent::PageMapped { page: page(0), slot: slot(7, 1) }))
-            .unwrap();
-        p.apply(&event(3, PoolEvent::PageMapped { page: page(1), slot: slot(7, 1) }))
-            .unwrap();
+        p.apply(&event(
+            2,
+            PoolEvent::PageMapped {
+                page: page(0),
+                slot: slot(7, 1),
+            },
+        ))
+        .unwrap();
+        p.apply(&event(
+            3,
+            PoolEvent::PageMapped {
+                page: page(1),
+                slot: slot(7, 1),
+            },
+        ))
+        .unwrap();
         p.apply(&event(
             4,
             PoolEvent::SnapshotRetained {
                 snapshot_id: 90,
-                mappings: vec![
-                    (page(0), slot(7, 1)),
-                    (page(1), slot(7, 1)),
-                ],
+                mappings: vec![(page(0), slot(7, 1)), (page(1), slot(7, 1))],
             },
         ))
         .unwrap();
 
         let logical_blocks = BTreeMap::from([
-            (PageVersion { snapshot_id: None, page: page(0) }, logical_block(55)),
-            (PageVersion { snapshot_id: None, page: page(1) }, logical_block(55)),
-            (PageVersion { snapshot_id: Some(90), page: page(0) }, logical_block(55)),
-            (PageVersion { snapshot_id: Some(90), page: page(1) }, logical_block(55)),
+            (
+                PageVersion {
+                    snapshot_id: None,
+                    page: page(0),
+                },
+                logical_block(55),
+            ),
+            (
+                PageVersion {
+                    snapshot_id: None,
+                    page: page(1),
+                },
+                logical_block(55),
+            ),
+            (
+                PageVersion {
+                    snapshot_id: Some(90),
+                    page: page(0),
+                },
+                logical_block(55),
+            ),
+            (
+                PageVersion {
+                    snapshot_id: Some(90),
+                    page: page(1),
+                },
+                logical_block(55),
+            ),
         ]);
         let replicas = project_core_replicas(&p, 23, &logical_blocks).unwrap();
 
@@ -1329,19 +1407,42 @@ mod tests {
         let mut p = PoolProjection::new(pool()).unwrap();
         p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(7, 1) }))
             .unwrap();
-        p.apply(&event(2, PoolEvent::PageMapped { page: page(0), slot: slot(7, 1) }))
-            .unwrap();
-        p.apply(&event(3, PoolEvent::PageMapped { page: page(1), slot: slot(7, 1) }))
-            .unwrap();
+        p.apply(&event(
+            2,
+            PoolEvent::PageMapped {
+                page: page(0),
+                slot: slot(7, 1),
+            },
+        ))
+        .unwrap();
+        p.apply(&event(
+            3,
+            PoolEvent::PageMapped {
+                page: page(1),
+                slot: slot(7, 1),
+            },
+        ))
+        .unwrap();
 
         let logical_blocks = BTreeMap::from([
-            (PageVersion { snapshot_id: None, page: page(0) }, logical_block(55)),
-            (PageVersion { snapshot_id: None, page: page(1) }, logical_block(56)),
+            (
+                PageVersion {
+                    snapshot_id: None,
+                    page: page(0),
+                },
+                logical_block(55),
+            ),
+            (
+                PageVersion {
+                    snapshot_id: None,
+                    page: page(1),
+                },
+                logical_block(56),
+            ),
         ]);
         assert_eq!(
             project_core_replicas(&p, 23, &logical_blocks),
             Err(ProjectionError::PhysicalIdentityConflict)
         );
     }
-
 }
