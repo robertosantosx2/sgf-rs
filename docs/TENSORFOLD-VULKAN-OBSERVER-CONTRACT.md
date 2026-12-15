@@ -1,7 +1,7 @@
 # TensorFold Vulkan paged-KV observer contract
 
 **Status:** SGF-RS-side interface proposal; not an upstream API and not yet reviewed by TensorFold maintainers.  
-**Target:** ash hart/TensorFold, engines/vulkan_tf.  
+**Target:** ashhart/TensorFold, engines/vulkan_tf.  
 **Boundary:** Stage A (TensorFold-owned read-only observer) and Stage B (SGF-RS read-only projection).  
 **Authority:** TensorFold remains the sole owner of pool allocation, page mappings, references, Vulkan synchronization and reclamation.
 
