@@ -82,6 +82,18 @@ impl CoreReplicaResidencyState {
         Self::default()
     }
 
+    /// Invalidates all generation-scoped APP residency after the runtime stops.
+    ///
+    /// A stopped runtime no longer owns valid physical handles. Resetting also clears
+    /// the shared sequence cursor so a subsequent runtime generation starts cleanly.
+    pub fn reset(&mut self) {
+        self.generation = None;
+        self.last_sequence = None;
+        self.last_snapshot = None;
+        self.last_operation = None;
+        self.replicas.clear();
+    }
+
     /// Returns the active arena generation.
     #[must_use]
     pub const fn generation(&self) -> Option<u64> {
