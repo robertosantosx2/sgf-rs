@@ -235,25 +235,42 @@ impl PoolProjection {
         let mut snapshots = BTreeMap::new();
         let mut reusable = BTreeMap::new();
 
-        for slot in &snapshot.active_slots {
-            if slot.pool != self.pool || slot.slot_generation == 0 { return Err(ProjectionError::InvalidSnapshot); }
-            acquired.insert(*slot);
-            highest_slot_generation.entry(slot.slot_index).and_modify(|g: &mut u64| *g = (*g).max(slot.slot_generation)).or_insert(slot.slot_generation);
-        }
-        for (page, slot) in &snapshot.mappings {
-            if page.pool != self.pool || slot.pool != self.pool || slot.slot_generation == 0 {
+        // A physical slot index can have only one live lifetime in an authoritative
+        // snapshot. A retained snapshot keeps that same lifetime alive; it cannot
+        // coexist with a later generation of the same physical slot.
+        let mut add_slot = |slot: SlotLifetime| -> Result<(), ProjectionError> {
+            if slot.pool != self.pool || slot.slot_generation == 0 {
                 return Err(ProjectionError::InvalidSnapshot);
             }
-            acquired.insert(*slot);
-            highest_slot_generation.entry(slot.slot_index).and_modify(|g: &mut u64| *g = (*g).max(slot.slot_generation)).or_insert(slot.slot_generation);
-            if mappings.insert(*page, *slot).is_some() { return Err(ProjectionError::MappingConflict); }
+            if highest_slot_generation
+                .get(&slot.slot_index)
+                .is_some_and(|generation| *generation != slot.slot_generation)
+            {
+                return Err(ProjectionError::InvalidSnapshot);
+            }
+            highest_slot_generation.insert(slot.slot_index, slot.slot_generation);
+            acquired.insert(slot);
+            Ok(())
+        };
+
+        for slot in &snapshot.active_slots {
+            add_slot(*slot)?;
+        }
+        for (page, slot) in &snapshot.mappings {
+            if page.pool != self.pool {
+                return Err(ProjectionError::InvalidSnapshot);
+            }
+            add_slot(*slot)?;
+            if mappings.insert(*page, *slot).is_some() {
+                return Err(ProjectionError::MappingConflict);
+            }
         }
         for (id, slots) in &snapshot.retained_snapshots {
-            if *id == 0 || snapshots.contains_key(id) { return Err(ProjectionError::InvalidSnapshot); }
+            if *id == 0 || snapshots.contains_key(id) {
+                return Err(ProjectionError::InvalidSnapshot);
+            }
             for slot in slots {
-                if slot.pool != self.pool || slot.slot_generation == 0 { return Err(ProjectionError::InvalidSnapshot); }
-                acquired.insert(*slot);
-                highest_slot_generation.entry(slot.slot_index).and_modify(|g: &mut u64| *g = (*g).max(slot.slot_generation)).or_insert(slot.slot_generation);
+                add_slot(*slot)?;
             }
             snapshots.insert(*id, slots.iter().copied().collect());
         }
@@ -422,6 +439,24 @@ mod tests {
             pool: pool(), through_sequence: 0, active_slots: vec![], mappings: vec![], retained_snapshots: vec![],
             reusable_slots: vec![], complete: true, synchronization_uncertain: true,
         }), Err(ProjectionError::InvalidSnapshot));
+    }
+
+    #[test]
+    fn snapshot_rejects_two_lifetimes_for_one_physical_slot() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        let snapshot = PoolSnapshot {
+            pool: pool(),
+            through_sequence: 4,
+            active_slots: vec![slot(4, 1), slot(4, 2)],
+            mappings: vec![],
+            retained_snapshots: vec![],
+            reusable_slots: vec![],
+            complete: true,
+            synchronization_uncertain: false,
+        };
+        assert_eq!(p.reconcile(&snapshot), Err(ProjectionError::InvalidSnapshot));
+        assert_eq!(p.last_sequence(), 0);
+        assert!(p.is_complete());
     }
 
     #[test]
