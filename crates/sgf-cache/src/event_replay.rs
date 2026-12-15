@@ -1074,5 +1074,4 @@ mod tests {
         );
         assert_eq!(processor.last_sequence(), 3);
     }
-
 }
