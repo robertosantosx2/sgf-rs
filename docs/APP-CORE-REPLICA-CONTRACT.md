@@ -2,8 +2,8 @@
 
 ## Status
 
-Design contract for the next implementation step. This document does not claim that APP
-currently owns physical replicas or that CoRE events are applied to a live allocator.
+Implemented metadata contract for APP-side CoRE residency projection. This document does not
+claim that APP owns physical replicas or that CoRE events are applied to a live allocator.
 
 ## Current boundary
 
@@ -13,9 +13,12 @@ The current implementation has three distinct responsibilities:
   publication, transfer commit, pinning, and eviction.
 - `CoreResidencySnapshot` captures exact confirmed locations for an explicit set of
   logical blocks, together with the authoritative arena generation and event sequence.
-- `CoreResidencyReconciler` maintains a read-only APP-side projection. It preserves
-  multiple physical replicas per logical block, applies only covered blocks, and rejects
-  stale or conflicting snapshots.
+- `CoreReplicaResidencyState` is the unified APP-side projection and the consumer entry point
+  for both snapshots and committed lifecycle events. It preserves multiple physical replicas
+  per logical block and applies one generation/sequence fence across both input paths.
+- `CoreResidencyReconciler` and `CoreReplicaLifecycleDirectory` remain lower-level standalone
+  components; consumers combining both input paths should use `CoreReplicaResidencyState`
+  rather than maintaining competing projections.
 
 The APP policy in `sgf-recall` ranks logical cache blocks. `TieredCache` in
 `sgf-bench` is a synthetic simulator keyed by `u64` block IDs. Neither is a physical
@@ -74,11 +77,13 @@ identities and cursors. A single global cursor must not silently merge unrelated
 
 ## Relationship to snapshot reconciliation
 
-The existing snapshot reconciler remains the bootstrap and repair mechanism because it
-can establish complete state for an explicitly covered block set. Incremental lifecycle
-operations may be added only after their stream identity, replay semantics, and atomicity
-are specified. Snapshot and event paths must share one fencing model; neither may roll
-back state accepted by the other.
+`CoreReplicaResidencyState` combines bootstrap/repair snapshots and incremental lifecycle
+operations under one shared generation/sequence cursor. A snapshot establishes complete
+state only for its explicitly covered block set; events affect only their exact
+(logical block, physical location) pair. Exact replay of the most recently accepted input
+is idempotent. A different input at the same sequence, or any older input in the active
+generation, is rejected atomically. A newer generation invalidates all prior-generation
+replicas before accepting the new observation.
 
 A snapshot may remove a replica only when its block is in `observed_blocks`. An
 incremental retire operation may remove only the exact physical replica named by the
@@ -106,11 +111,13 @@ live synchronization with an external runtime.
 
 Before connecting this contract to `TieredCache` or an allocator:
 
-- introduce an APP-facing multi-replica representation keyed by exact logical and
+- [x] introduce an APP-facing multi-replica representation keyed by exact logical and
   physical identities;
-- implement generation- and sequence-fenced publish/retire operations with atomic
+- [x] implement generation- and sequence-fenced publish/retire operations with atomic
   rejection and idempotent replay;
-- test two replicas for one block, retiring one while retaining the other, duplicate
+- [x] unify snapshot and event paths under one fence, including coverage-limited snapshot
+  reconciliation and stale/cross-path conflict rejection;
+- [x] test two replicas for one block, retiring one while retaining the other, duplicate
   publication/retirement, conflicting sequence, stale sequence, stale generation,
   generation rollover, and failed-operation non-mutation;
 - define how logical APP eviction candidates map to physical replica selection without
