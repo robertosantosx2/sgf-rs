@@ -181,9 +181,7 @@ impl CoreReplicaLifecycleDirectory {
                     observed: operation.sequence,
                 });
             }
-            if operation.sequence == current
-                && self.last_operation.as_ref() == Some(operation)
-            {
+            if operation.sequence == current && self.last_operation.as_ref() == Some(operation) {
                 return Ok(CoreReplicaLifecycleOutcome::Idempotent);
             }
             if operation.sequence == current {
