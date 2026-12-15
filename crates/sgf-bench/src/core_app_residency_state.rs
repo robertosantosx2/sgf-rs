@@ -241,9 +241,7 @@ impl CoreReplicaResidencyState {
                 if self.last_operation.as_ref() == Some(operation) {
                     return Ok(CoreResidencyEventOutcome::Idempotent);
                 }
-                return Err(CoreReplicaResidencyError::ConflictingSequence {
-                    sequence: current,
-                });
+                return Err(CoreReplicaResidencyError::ConflictingSequence { sequence: current });
             }
             _ => {}
         }
