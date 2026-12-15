@@ -125,7 +125,7 @@ The first engine target is upstream [ashhart/TensorFold](https://github.com/ashh
 
 The correlated APP-to-CoRE eviction event contract is specified separately in [CoRE engine-adapter boundary](CORE-ENGINE-ADAPTER-CONTRACT.md). It defines the required proposal, atomic native revalidation/reclaim, authoritative confirmation, retry and conformance-test semantics. It remains a design contract: no production engine adapter, process transport or allocator integration is implemented by that document.
 
-## 8. Implementation sequence
+## 10. Implementation sequence
 
 1. Freeze this engine-neutral contract and the three adapter maps.
 2. Add a versioned compatibility manifest and canonical digest implementation in SGF-RS.
@@ -134,7 +134,7 @@ The correlated APP-to-CoRE eviction event contract is specified separately in [C
 5. Add engine-side tests and differential KV restoration.
 6. Run physical validation only after source-level and CI gates pass.
 
-## 9. Verified source map
+## 11. Verified source map
 
 The following source trees were inspected through GitHub. Paths identify the native mechanisms; they are not claims that an SGF hook already exists.
 
@@ -144,6 +144,6 @@ The following source trees were inspected through GitHub. Paths identify the nat
 
 LEONES source-of-truth records: [TensorFold subproject](https://github.com/robertosantosx2/LEONES/blob/main/docs/subprojects/TensorFold/README.md), [Strata subproject](https://github.com/robertosantosx2/LEONES/blob/main/docs/subprojects/Strata/README.md), [Qwen4 Strata MSI record](https://github.com/robertosantosx2/LEONES/blob/main/docs/subprojects/Strata/QWEN4-35B-A3B-GSQ-RCO-IQ3-XXS-MSI-2026-12-08.md), [LLM.asm context record](https://github.com/robertosantosx2/LEONES/blob/main/docs/benchmarks/llm-asm-qwen3-0.6b-context-2026-11-25.md), and [LLM.asm AVX-VNNI artifact manifest](https://github.com/robertosantosx2/LEONES/blob/main/research/experiments/qwen3-batched-prefill-avx-vnni-integration-20261203/ARTIFACT-MANIFEST.md).
 
-## 10. Explicit non-claims
+## 12. Explicit non-claims
 
 No TensorFold, Strata or LLM.asm adapter has been implemented or executed by this change. No engine repository was modified. No GPU, model, MSI, TTFT or cross-runtime KV compatibility result is claimed.
