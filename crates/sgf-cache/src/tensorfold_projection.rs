@@ -415,6 +415,19 @@ impl PoolProjection {
             reusable.insert(*slot, *kind);
         }
 
+        // An authoritative snapshot may repair missing events, but it must not
+        // roll a physical slot's lifetime counter backwards within this pool
+        // generation. Otherwise a delayed/stale snapshot could resurrect an ABA
+        // identity even when its sequence watermark is newer.
+        for (slot_index, observed_generation) in &self.highest_slot_generation {
+            if highest_slot_generation
+                .get(slot_index)
+                .is_some_and(|snapshot_generation| snapshot_generation < observed_generation)
+            {
+                return Err(ProjectionError::InvalidSnapshot);
+            }
+        }
+
         self.acquired = acquired;
         self.highest_slot_generation = highest_slot_generation;
         self.mappings = mappings;
@@ -1445,4 +1458,30 @@ mod tests {
             Err(ProjectionError::PhysicalIdentityConflict)
         );
     }
+    #[test]
+    fn authoritative_snapshot_cannot_roll_back_observed_slot_generation() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(4, 3) }))
+            .unwrap();
+        assert_eq!(
+            p.apply(&event(3, PoolEvent::SlotAcquired { slot: slot(5, 1) })),
+            Ok(ProjectionOutcome::NeedsSnapshot)
+        );
+
+        let stale = PoolSnapshot {
+            pool: pool(),
+            through_sequence: 8,
+            active_slots: vec![slot(4, 2)],
+            mappings: vec![],
+            retained_snapshots: vec![],
+            reusable_slots: vec![],
+            complete: true,
+            synchronization_uncertain: false,
+        };
+        assert_eq!(p.reconcile(&stale), Err(ProjectionError::InvalidSnapshot));
+        assert_eq!(p.last_sequence(), 1);
+        assert!(!p.is_complete());
+    }
+
+
 }
