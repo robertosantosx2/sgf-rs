@@ -2,7 +2,9 @@
 //!
 //! Validation is read-only and generation/sequence fenced. Acceptance is not a physical
 //! eviction: CoRE must still revalidate pins and allocator constraints and commit the event.
-use sgf_cache::{\n    CorrelatedEvictionResponse, EventEnvelope, LogicalBlockId, ReplicaLocation, RuntimeEvent,\n};
+use sgf_cache::{
+    CorrelatedEvictionResponse, EventEnvelope, LogicalBlockId, ReplicaLocation, RuntimeEvent,
+};
 
 use crate::CoreReplicaResidencyState;
 use crate::core_app_replica_lifecycle::{CoreReplicaLifecycleKind, CoreReplicaLifecycleOperation};
