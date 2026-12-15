@@ -84,6 +84,46 @@ impl std::error::Error for EventReplayError {
     }
 }
 
+/// Exact APP eviction request received by the CoRE event processor.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CorrelatedEvictionProposal {
+    /// Caller-assigned correlation identifier; non-zero.
+    pub proposal_id: u64,
+    /// Generation observed by APP.
+    pub observed_generation: u64,
+    /// CoRE sequence observed by APP.
+    pub observed_sequence: u64,
+    /// Exact logical block identity.
+    pub block: LogicalBlockId,
+    /// Exact physical replica selected by APP.
+    pub location: ReplicaLocation,
+}
+
+/// Correlated response emitted by the CoRE event processor.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CorrelatedEvictionResponse {
+    /// Request passed current CoRE validation; physical work is not yet committed.
+    Accepted {
+        proposal_id: u64,
+        generation: u64,
+        sequence: u64,
+    },
+    /// Exact target is currently pinned.
+    RejectedPinned {
+        proposal_id: u64,
+        generation: u64,
+        sequence: u64,
+    },
+    /// Proposal generation or sequence is no longer current.
+    RejectedStale {
+        proposal_id: u64,
+        current_generation: Option<u64>,
+        current_sequence: Option<u64>,
+    },
+    /// Exact target was retired by the supplied authoritative event.
+    Committed { proposal_id: u64, sequence: u64 },
+}
+
 /// Snapshot of event-replay counters and currently active state.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -323,6 +363,86 @@ impl RuntimeEventProcessor {
         self.counters.events = self.counters.events.saturating_add(1);
         self.refresh_live_metrics();
         Ok(())
+    }
+
+    /// Validates an APP eviction proposal and returns a correlated admission response.
+    ///
+    /// Admission is read-only: it neither releases pins nor removes a replica. The caller
+    /// must later submit an authoritative EvictionCommitted event through the correlated
+    /// commit method.
+    #[must_use]
+    pub fn evaluate_eviction_proposal(
+        &self,
+        proposal: &CorrelatedEvictionProposal,
+    ) -> CorrelatedEvictionResponse {
+        let proposal_id = proposal.proposal_id;
+        if proposal_id == 0
+            || self.generation != Some(proposal.observed_generation)
+            || self.last_sequence != proposal.observed_sequence
+        {
+            return CorrelatedEvictionResponse::RejectedStale {
+                proposal_id,
+                current_generation: self.generation,
+                current_sequence: self.generation.map(|_| self.last_sequence),
+            };
+        }
+        if location_generation(&proposal.location) != proposal.observed_generation
+            || !self.contains_replica(&proposal.block, &proposal.location)
+        {
+            return CorrelatedEvictionResponse::RejectedStale {
+                proposal_id,
+                current_generation: self.generation,
+                current_sequence: self.generation.map(|_| self.last_sequence),
+            };
+        }
+        if self
+            .pins
+            .contains_key(&(proposal.block, proposal.location.clone()))
+        {
+            return CorrelatedEvictionResponse::RejectedPinned {
+                proposal_id,
+                generation: proposal.observed_generation,
+                sequence: self.last_sequence,
+            };
+        }
+        CorrelatedEvictionResponse::Accepted {
+            proposal_id,
+            generation: proposal.observed_generation,
+            sequence: self.last_sequence,
+        }
+    }
+
+    /// Applies an authoritative physical-eviction event and returns its correlated response.
+    ///
+    /// Only an EvictionCommitted event for the exact target, same generation, and a sequence
+    /// later than the APP observation can produce Committed. Directory mutation still flows
+    /// through the normal event processor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an event replay error if the supplied event is invalid, stale, pinned,
+    /// or does not commit the exact proposed target.
+    pub fn apply_correlated_eviction_commit(
+        &mut self,
+        proposal: &CorrelatedEvictionProposal,
+        envelope: &EventEnvelope,
+    ) -> Result<CorrelatedEvictionResponse, EventReplayError> {
+        if proposal.proposal_id == 0
+            || envelope.arena_generation != proposal.observed_generation
+            || envelope.sequence <= proposal.observed_sequence
+            || !matches!(
+                &envelope.event,
+                RuntimeEvent::EvictionCommitted { block, location }
+                    if *block == proposal.block && *location == proposal.location
+            )
+        {
+            return Err(EventReplayError::EvictionRejected);
+        }
+        self.apply(envelope)?;
+        Ok(CorrelatedEvictionResponse::Committed {
+            proposal_id: proposal.proposal_id,
+            sequence: envelope.sequence,
+        })
     }
 
     /// Returns the current counters and live-state snapshot.
@@ -834,5 +954,124 @@ mod tests {
                 })
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn correlated_eviction_admission_and_commit_preserve_proposal_identity() {
+        let mut processor = RuntimeEventProcessor::new();
+        started(&mut processor);
+        let id = block();
+        let location = host(9);
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        let proposal = CorrelatedEvictionProposal {
+            proposal_id: 7001,
+            observed_generation: 9,
+            observed_sequence: 2,
+            block: id,
+            location: location.clone(),
+        };
+        assert_eq!(
+            processor.evaluate_eviction_proposal(&proposal),
+            CorrelatedEvictionResponse::Accepted {
+                proposal_id: 7001,
+                generation: 9,
+                sequence: 2,
+            }
+        );
+        assert!(processor.contains_replica(&id, &location));
+        let committed = processor
+            .apply_correlated_eviction_commit(
+                &proposal,
+                &event(
+                    3,
+                    RuntimeEvent::EvictionCommitted {
+                        block: id,
+                        location: location.clone(),
+                    },
+                ),
+            )
+            .unwrap();
+        assert_eq!(
+            committed,
+            CorrelatedEvictionResponse::Committed {
+                proposal_id: 7001,
+                sequence: 3,
+            }
+        );
+        assert!(!processor.contains_replica(&id, &location));
+    }
+
+    #[test]
+    fn correlated_eviction_rejects_pinned_stale_and_mismatched_commits() {
+        let mut processor = RuntimeEventProcessor::new();
+        started(&mut processor);
+        let id = block();
+        let location = host(9);
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                3,
+                RuntimeEvent::PinAcquired {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        let pinned = CorrelatedEvictionProposal {
+            proposal_id: 7002,
+            observed_generation: 9,
+            observed_sequence: 3,
+            block: id,
+            location: location.clone(),
+        };
+        assert_eq!(
+            processor.evaluate_eviction_proposal(&pinned),
+            CorrelatedEvictionResponse::RejectedPinned {
+                proposal_id: 7002,
+                generation: 9,
+                sequence: 3,
+            }
+        );
+        let stale = CorrelatedEvictionProposal {
+            observed_sequence: 2,
+            ..pinned.clone()
+        };
+        assert!(matches!(
+            processor.evaluate_eviction_proposal(&stale),
+            CorrelatedEvictionResponse::RejectedStale {
+                proposal_id: 7002,
+                ..
+            }
+        ));
+        assert_eq!(
+            processor.apply_correlated_eviction_commit(
+                &pinned,
+                &event(
+                    4,
+                    RuntimeEvent::EvictionCommitted {
+                        block: id,
+                        location,
+                    },
+                ),
+            ),
+            Err(EventReplayError::EvictionRejected)
+        );
+        assert_eq!(processor.last_sequence(), 3);
     }
 }
