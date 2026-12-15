@@ -103,11 +103,23 @@ pub struct CorrelatedEvictionProposal {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CorrelatedEvictionResponse {
     /// Request passed current CoRE validation; physical work is not yet committed.
-    Accepted {\n        proposal_id: u64,\n        generation: u64,\n        sequence: u64,\n    },
+    Accepted {
+        proposal_id: u64,
+        generation: u64,
+        sequence: u64,
+    },
     /// Exact target is currently pinned.
-    RejectedPinned {\n        proposal_id: u64,\n        generation: u64,\n        sequence: u64,\n    },
+    RejectedPinned {
+        proposal_id: u64,
+        generation: u64,
+        sequence: u64,
+    },
     /// Proposal generation or sequence is no longer current.
-    RejectedStale {\n        proposal_id: u64,\n        current_generation: Option<u64>,\n        current_sequence: Option<u64>,\n    },
+    RejectedStale {
+        proposal_id: u64,
+        current_generation: Option<u64>,
+        current_sequence: Option<u64>,
+    },
     /// Exact target was retired by the supplied authoritative event.
     Committed { proposal_id: u64, sequence: u64 },
 }
@@ -383,7 +395,10 @@ impl RuntimeEventProcessor {
                 current_sequence: self.generation.map(|_| self.last_sequence),
             };
         }
-        if self\n            .pins\n            .contains_key(&(proposal.block, proposal.location.clone()))\n        {
+        if self
+            .pins
+            .contains_key(&(proposal.block, proposal.location.clone()))
+        {
             return CorrelatedEvictionResponse::RejectedPinned {
                 proposal_id,
                 generation: proposal.observed_generation,
@@ -1016,7 +1031,10 @@ mod tests {
         };
         assert!(matches!(
             processor.evaluate_eviction_proposal(&stale),
-            CorrelatedEvictionResponse::RejectedStale {\n                proposal_id: 7002,\n                ..\n            }
+            CorrelatedEvictionResponse::RejectedStale {
+                proposal_id: 7002,
+                ..
+            }
         ));
         assert_eq!(
             processor.apply_correlated_eviction_commit(
