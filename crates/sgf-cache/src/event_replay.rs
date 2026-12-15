@@ -941,4 +941,96 @@ mod tests {
                 .is_empty()
         );
     }
+
+    #[test]
+    fn correlated_eviction_admission_and_commit_preserve_proposal_identity() {
+        let mut processor = RuntimeEventProcessor::new();
+        started(&mut processor);
+        let id = block();
+        let location = host(9);
+        processor.apply(&event(2, RuntimeEvent::ReplicaPublished {
+            block: id,
+            location: location.clone(),
+        })).unwrap();
+        let proposal = CorrelatedEvictionProposal {
+            proposal_id: 7001,
+            observed_generation: 9,
+            observed_sequence: 2,
+            block: id,
+            location: location.clone(),
+        };
+        assert_eq!(
+            processor.evaluate_eviction_proposal(&proposal),
+            CorrelatedEvictionResponse::Accepted {
+                proposal_id: 7001,
+                generation: 9,
+                sequence: 2,
+            }
+        );
+        assert!(processor.contains_replica(&id, &location));
+        let committed = processor.apply_correlated_eviction_commit(
+            &proposal,
+            &event(3, RuntimeEvent::EvictionCommitted {
+                block: id,
+                location: location.clone(),
+            }),
+        ).unwrap();
+        assert_eq!(committed, CorrelatedEvictionResponse::Committed {
+            proposal_id: 7001,
+            sequence: 3,
+        });
+        assert!(!processor.contains_replica(&id, &location));
+    }
+
+    #[test]
+    fn correlated_eviction_rejects_pinned_stale_and_mismatched_commits() {
+        let mut processor = RuntimeEventProcessor::new();
+        started(&mut processor);
+        let id = block();
+        let location = host(9);
+        processor.apply(&event(2, RuntimeEvent::ReplicaPublished {
+            block: id,
+            location: location.clone(),
+        })).unwrap();
+        processor.apply(&event(3, RuntimeEvent::PinAcquired {
+            block: id,
+            location: location.clone(),
+        })).unwrap();
+        let pinned = CorrelatedEvictionProposal {
+            proposal_id: 7002,
+            observed_generation: 9,
+            observed_sequence: 3,
+            block: id,
+            location: location.clone(),
+        };
+        assert_eq!(
+            processor.evaluate_eviction_proposal(&pinned),
+            CorrelatedEvictionResponse::RejectedPinned {
+                proposal_id: 7002,
+                generation: 9,
+                sequence: 3,
+            }
+        );
+        let stale = CorrelatedEvictionProposal {
+            observed_sequence: 2,
+            ..pinned.clone()
+        };
+        assert!(matches!(
+            processor.evaluate_eviction_proposal(&stale),
+            CorrelatedEvictionResponse::RejectedStale { proposal_id: 7002, .. }
+        ));
+        assert_eq!(
+            processor.apply_correlated_eviction_commit(
+                &pinned,
+                &event(4, RuntimeEvent::EvictionCommitted {
+                    block: id,
+                    location,
+                }),
+            ),
+            Err(EventReplayError::PinnedReplica)
+        );
+        assert_eq!(processor.last_sequence(), 3);
+    }
+
+
 }
