@@ -138,9 +138,6 @@ impl CoreReplicaEvictionResponse {
         if operation.kind != CoreReplicaLifecycleKind::Retire {
             return Err(CoreReplicaEvictionResponseError::NotRetirement);
         }
-        if operation.block != proposal.block || operation.location != proposal.location {
-            return Err(CoreReplicaEvictionResponseError::TargetMismatch);
-        }
         if operation.arena_generation != proposal.observed_generation {
             return Err(CoreReplicaEvictionResponseError::GenerationMismatch {
                 proposal: proposal.observed_generation,
@@ -153,6 +150,9 @@ impl CoreReplicaEvictionResponse {
                 operation: operation.arena_generation,
                 location: embedded_generation,
             });
+        }
+        if operation.block != proposal.block || operation.location != proposal.location {
+            return Err(CoreReplicaEvictionResponseError::TargetMismatch);
         }
         if operation.sequence <= proposal.observed_sequence {
             return Err(CoreReplicaEvictionResponseError::NonAdvancingSequence {
@@ -410,6 +410,7 @@ mod tests {
             })
         );
     }
+
     #[test]
     fn committed_response_requires_exact_authoritative_retire_and_is_separate_from_projection() {
         let key = block(6);
