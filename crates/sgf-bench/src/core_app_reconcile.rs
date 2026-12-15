@@ -9,6 +9,13 @@ use sgf_cache::{LogicalBlockId, ReplicaLocation};
 
 use crate::core_app_residency::{CoreReplicaObservation, CoreResidencySnapshot};
 
+fn replica_generation(location: &ReplicaLocation) -> u64 {
+    match location {
+        ReplicaLocation::InstanceHbm { generation, .. }
+        | ReplicaLocation::Host { generation, .. } => *generation,
+    }
+}
+
 /// Invalid or stale input rejected by the APP residency projection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CoreResidencyReconcileError {
@@ -146,6 +153,7 @@ impl CoreResidencyReconciler {
         for replica in &snapshot.replicas {
             if replica.arena_generation != snapshot.arena_generation
                 || replica.observed_at_sequence != snapshot.observed_at_sequence
+                || replica_generation(&replica.location) != snapshot.arena_generation
                 || !covered.contains(&replica.block)
             {
                 return Err(CoreResidencyReconcileError::InvalidReplicaObservation);
@@ -402,5 +410,12 @@ mod tests {
         );
         assert_eq!(projection.generation(), None);
         assert_eq!(projection.logical_blocks(), 0);
+
+        let stale_location = snapshot(4, 1, vec![key], vec![(key, location(0, 60, 3))]);
+        assert_eq!(
+            projection.reconcile(&stale_location),
+            Err(CoreResidencyReconcileError::InvalidReplicaObservation)
+        );
+        assert_eq!(projection.generation(), None);
     }
 }
