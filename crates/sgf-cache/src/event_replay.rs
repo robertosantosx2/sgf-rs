@@ -1270,7 +1270,10 @@ mod tests {
                     proposal_id: 501,
                     observed_sequence: 2,
                     block: id,
-                    location: host(10),
+                    location: ReplicaLocation::Host {
+                        object: 10,
+                        generation: 9,
+                    },
                 },
             )),
             Err(EventReplayError::EvictionRejected)
