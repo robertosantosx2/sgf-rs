@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod core_app_replay;
+pub mod core_app_reconcile;
 pub mod core_app_residency;
 pub mod core_replay;
 pub mod simulator;
