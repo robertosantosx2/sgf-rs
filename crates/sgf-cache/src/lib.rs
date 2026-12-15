@@ -2,7 +2,10 @@
 #![forbid(unsafe_code)]
 
 pub mod event_replay;
-pub use event_replay::{\n    CorrelatedEvictionProposal, CorrelatedEvictionResponse, EventReplayError, EventReplayMetrics,\n    RuntimeEventProcessor,\n};
+pub use event_replay::{
+    CorrelatedEvictionProposal, CorrelatedEvictionResponse, EventReplayError, EventReplayMetrics,
+    RuntimeEventProcessor,
+};
 pub mod events;
 pub mod identity;
 pub use events::{EVENT_PROTOCOL_VERSION, EventEnvelope, EventError, RuntimeEvent};
