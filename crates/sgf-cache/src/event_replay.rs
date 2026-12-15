@@ -345,6 +345,18 @@ impl RuntimeEventProcessor {
             .is_some_and(|entry| entry.replicas().any(|replica| replica == location))
     }
 
+    /// Returns a deterministic snapshot of all currently registered replicas for a block.
+    ///
+    /// The returned locations are exact generation-scoped identities. An empty vector means
+    /// that no verified physical replica is currently registered.
+    #[must_use]
+    pub fn replicas_for(&self, block: &LogicalBlockId) -> Vec<ReplicaLocation> {
+        self.directory
+            .get(block)
+            .map(|entry| entry.replicas().cloned().collect())
+            .unwrap_or_default()
+    }
+
     fn refresh_live_metrics(&mut self) {
         self.counters.logical_blocks = self.directory.logical_blocks();
         self.counters.active_sessions = self.sessions.len();
@@ -774,5 +786,45 @@ mod tests {
         );
         assert_eq!(processor.generation(), Some(9));
         assert_eq!(processor.metrics().events, 3);
+    }
+    #[test]
+    fn replica_snapshot_returns_all_confirmed_locations_in_deterministic_order() {
+        let mut processor = RuntimeEventProcessor::default();
+        started(&mut processor);
+        let id = block();
+        let host_location = host(9);
+        let hbm_location = hbm(9);
+
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: host_location.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                3,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: hbm_location.clone(),
+                },
+            ))
+            .unwrap();
+
+        assert_eq!(
+            processor.replicas_for(&id),
+            vec![hbm_location, host_location]
+        );
+        assert!(
+            processor
+                .replicas_for(&LogicalBlockId {
+                    namespace: NamespaceDigest(Digest([9; 32])),
+                    prefix_digest: Digest([8; 32]),
+                })
+                .is_empty()
+        );
     }
 }
