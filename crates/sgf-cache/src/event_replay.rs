@@ -962,10 +962,15 @@ mod tests {
         started(&mut processor);
         let id = block();
         let location = host(9);
-        processor.apply(&event(2, RuntimeEvent::ReplicaPublished {
-            block: id,
-            location: location.clone(),
-        })).unwrap();
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
         let proposal = CorrelatedEvictionProposal {
             proposal_id: 7001,
             observed_generation: 9,
@@ -982,17 +987,25 @@ mod tests {
             }
         );
         assert!(processor.contains_replica(&id, &location));
-        let committed = processor.apply_correlated_eviction_commit(
-            &proposal,
-            &event(3, RuntimeEvent::EvictionCommitted {
-                block: id,
-                location: location.clone(),
-            }),
-        ).unwrap();
-        assert_eq!(committed, CorrelatedEvictionResponse::Committed {
-            proposal_id: 7001,
-            sequence: 3,
-        });
+        let committed = processor
+            .apply_correlated_eviction_commit(
+                &proposal,
+                &event(
+                    3,
+                    RuntimeEvent::EvictionCommitted {
+                        block: id,
+                        location: location.clone(),
+                    },
+                ),
+            )
+            .unwrap();
+        assert_eq!(
+            committed,
+            CorrelatedEvictionResponse::Committed {
+                proposal_id: 7001,
+                sequence: 3,
+            }
+        );
         assert!(!processor.contains_replica(&id, &location));
     }
 
@@ -1002,14 +1015,24 @@ mod tests {
         started(&mut processor);
         let id = block();
         let location = host(9);
-        processor.apply(&event(2, RuntimeEvent::ReplicaPublished {
-            block: id,
-            location: location.clone(),
-        })).unwrap();
-        processor.apply(&event(3, RuntimeEvent::PinAcquired {
-            block: id,
-            location: location.clone(),
-        })).unwrap();
+        processor
+            .apply(&event(
+                2,
+                RuntimeEvent::ReplicaPublished {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
+        processor
+            .apply(&event(
+                3,
+                RuntimeEvent::PinAcquired {
+                    block: id,
+                    location: location.clone(),
+                },
+            ))
+            .unwrap();
         let pinned = CorrelatedEvictionProposal {
             proposal_id: 7002,
             observed_generation: 9,
@@ -1039,15 +1062,17 @@ mod tests {
         assert_eq!(
             processor.apply_correlated_eviction_commit(
                 &pinned,
-                &event(4, RuntimeEvent::EvictionCommitted {
-                    block: id,
-                    location,
-                }),
+                &event(
+                    4,
+                    RuntimeEvent::EvictionCommitted {
+                        block: id,
+                        location,
+                    },
+                ),
             ),
             Err(EventReplayError::EvictionRejected)
         );
         assert_eq!(processor.last_sequence(), 3);
     }
-
 
 }
