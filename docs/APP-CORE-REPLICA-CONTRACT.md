@@ -139,7 +139,22 @@ The response states have deliberately different meanings:
 
 Only `Committed` may be treated as confirmation of physical reclamation. APP must still
 ingest the corresponding lifecycle operation through `CoreReplicaResidencyState`; building
-a response object does not mutate its projection. The replay processor now exposes an in-process correlated proposal API: it validates the proposal ID, exact logical/physical target, generation, sequence, and pin state, then returns `Accepted`, `RejectedPinned`, or `RejectedStale`. A separate commit method emits `Committed` only after applying an exact authoritative `EvictionCommitted` event through the normal processor. This is a typed in-process contract, not a network transport or live allocator integration; an engine adapter must still carry the proposal ID across its request/response boundary.
+a response object does not mutate its projection.
+
+The versioned `RuntimeEvent` stream now carries `EvictionProposalRequested` and
+`EvictionCommitConfirmed` events. Both include the caller's `proposal_id`, observed sequence,
+and exact logical/physical target; the envelope carries the arena generation and ordered
+CoRE sequence. `RuntimeEventProcessor` records the correlated admission response, retains
+accepted proposals until resolution, and exposes the response by proposal ID. A commit event
+is accepted only for a previously accepted proposal with the exact same target and
+observation. CoRE rechecks the pin and directory state at commit time, so an intervening pin
+or target mismatch cannot retire the replica. APP can convert the processor response into
+its lifecycle response type and ingest the resulting exact `Retire` operation separately.
+
+This is now an end-to-end typed event contract within the in-process replay harness; it is
+not a network/process transport, a production engine adapter, or a live allocator
+integration. A real engine adapter must serialize these events on the authoritative CoRE
+stream and emit `EvictionCommitConfirmed` only after physical reclamation succeeds.
 
 This deliberately leaves policy ranking and physical execution separate: APP identifies
 the exact replica it prefers to reclaim; CoRE retains authority to accept or reject the
@@ -162,6 +177,8 @@ Before connecting this contract to `TieredCache` or an allocator:
   observed generation/sequence, rejecting stale or nonresident targets without mutation;
 - [x] define correlated CoRE response states for admission, pin/stale rejection, and
   confirmation derived only from an exact committed physical retirement;
+- [x] carry proposal IDs and exact targets through typed CoRE request/commit events, with
+  processor-owned response correlation and commit-time pin/target revalidation;
 - keep policy ranking separate from allocator execution; CoRE must revalidate pins and
   commit the physical operation before APP residency changes;
 - keep the existing `u64` simulator API explicitly synthetic until a lossless identity
