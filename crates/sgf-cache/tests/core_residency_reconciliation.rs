@@ -155,7 +155,7 @@ fn app_projection_inputs_follow_only_confirmed_core_lifecycle_state() {
     );
     assert_eq!(
         processor.replicas_for(&block),
-        vec![source.clone(), destination.clone()],
+        vec![destination.clone(), source.clone()],
         "the destination becomes visible only after commit"
     );
 
