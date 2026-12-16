@@ -65,7 +65,8 @@ All integers are little-endian. The wire record is fixed-size and contains no po
 | `token_count` | u32 | Token count/length relevant to event |
 | `result` | i64 | Scheduler return value/status |
 | `free_pages` | u32 | Snapshot from `sb_free_blocks`, or `u32::MAX` if unavailable |
-| `reserved` | u32 | Must be zero |
+| `work_kind` | u16 | 0 = none, 1 = prefill, 2 = decode; required for planned/completed work |
+| `reserved` | u16 | Must be zero |
 
 The exact Rust representation must use explicit integer fields and byte-level decoding; do not transmute untrusted bytes into a Rust struct. Reject unknown versions, wrong sizes, nonzero reserved bits, invalid enum values, non-monotonic sequence numbers, and stale arena generations. Rejection is counted and treated as missing telemetry, never as a runtime error.
 
@@ -79,7 +80,7 @@ V1 records only facts available at executor call boundaries:
 - `PrefixMatched`: `sb_match` result and requested token count; the result is the authoritative matched length.
 - `PrefixPublished`: `sb_publish` result; the result is the authoritative retained length.
 - `WorkPlanned`: one record per copied work row, including kind, position, count and version.
-- `WorkCompleted`: `sb_complete` result correlated to the exact copied work row/version.
+- `WorkCompleted`: `sb_complete` result correlated to the exact copied work row/version, including its prefill/decode kind.
 - `SlotMutated`: successful extend/truncate/clone with resulting length read via `sb_length`; `slot_version` remains zero because v1 has no public version getter outside work rows.
 - `SlotReleased`: `sb_release` result and pre-release request/slot correlation.
 - `CacheEvictionObserved`: `sb_evict` result (pages reclaimed), not an invented victim identity.

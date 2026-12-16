@@ -8,6 +8,7 @@ members = [
   "crates/sgf-bench",
   "crates/sgf-cli",
   "crates/sgf-cache",
+  "crates/sgf-engine-observer",
 ]
 
 [workspace.package]
