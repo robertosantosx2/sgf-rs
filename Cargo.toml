@@ -10,6 +10,7 @@ members = [
   "crates/sgf-cache",
   "crates/sgf-engine-observer",
   "crates/sgf-engine-llm-asm",
+  "crates/sgf-engine-strata",
 ]
 
 [workspace.package]
