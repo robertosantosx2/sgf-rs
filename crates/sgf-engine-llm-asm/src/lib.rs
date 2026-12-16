@@ -338,6 +338,7 @@ impl PagedKvLayout {
         if physical_page >= self.physical_pages {
             return Err(PagedKvLayoutError::PageOutOfRange);
         }
+        self.validate()?;
         let page_values = (self.layers as u64)
             .checked_mul(self.kv_heads as u64)
             .and_then(|v| v.checked_mul(SCHEDULER_PAGE_TOKENS as u64))
@@ -388,6 +389,7 @@ impl PagedKvLayout {
         if channel >= self.head_dim {
             return Err(PagedKvLayoutError::ChannelOutOfRange);
         }
+        self.validate()?;
         let linear = (physical_page as u64)
             .checked_mul(self.layers as u64)
             .and_then(|v| v.checked_add(layer as u64))
@@ -489,6 +491,20 @@ mod paged_kv_layout_tests {
         assert_eq!(
             layout.element_offsets(0, 0, 0, 0, 2),
             Err(PagedKvLayoutError::ChannelOutOfRange)
+        );
+    }
+
+    #[test]
+    fn range_and_element_queries_reject_invalid_layouts() {
+        let mut invalid = layout();
+        invalid.element_bytes = 0;
+        assert_eq!(
+            invalid.page_ranges(0),
+            Err(PagedKvLayoutError::ZeroDimension)
+        );
+        assert_eq!(
+            invalid.element_offsets(0, 0, 0, 0, 0),
+            Err(PagedKvLayoutError::ZeroDimension)
         );
     }
 
