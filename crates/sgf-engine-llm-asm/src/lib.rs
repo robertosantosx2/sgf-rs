@@ -51,15 +51,6 @@ pub enum AdapterError {
     InvalidObserverWork,
 }
 
-impl TryFrom<SchedulerWork> for SchedulerWork {
-    type Error = AdapterError;
-
-    fn try_from(row: SchedulerWork) -> Result<Self, Self::Error> {
-        row.validate()?;
-        Ok(row)
-    }
-}
-
 impl SchedulerWork {
     /// Validates invariants shared by planned and completed scheduler rows.
     pub fn validate(self) -> Result<(), AdapterError> {
