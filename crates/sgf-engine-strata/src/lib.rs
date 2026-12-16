@@ -177,6 +177,9 @@ impl CheckpointGroup {
                 if layer_ids.contains(&layer.layer_index) {
                     return Err(AdapterError::DuplicateLayer(layer.layer_index));
                 }
+                if layer_ids.len() >= MAX_LAYERS {
+                    return Err(AdapterError::TooManyLayers);
+                }
                 layer_ids.push(layer.layer_index);
             }
         }
@@ -332,6 +335,19 @@ mod tests {
         assert_eq!(
             CheckpointGroup::new(vec![stage(0, 0), second]),
             Err(AdapterError::InconsistentStageGroup)
+        );
+    }
+
+    #[test]
+    fn aggregate_layer_count_is_bounded_across_all_stages() {
+        let mut first = stage(0, 0);
+        first.layers = (0..2049).map(layer).collect();
+        let mut second = stage(1, 2049);
+        second.layers = (2049..4097).map(layer).collect();
+
+        assert_eq!(
+            CheckpointGroup::new(vec![first, second]),
+            Err(AdapterError::TooManyLayers)
         );
     }
 
