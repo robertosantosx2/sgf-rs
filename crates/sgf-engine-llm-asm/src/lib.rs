@@ -251,7 +251,6 @@ mod tests {
     }
 }
 
-
 /// Token positions per physical page in the imported llm.asm scheduler ABI.
 pub const SCHEDULER_PAGE_TOKENS: u32 = 16;
 
@@ -335,10 +334,7 @@ impl PagedKvLayout {
     }
 
     /// Return the K and V byte ranges belonging to one physical page.
-    pub fn page_ranges(
-        self,
-        physical_page: u32,
-    ) -> Result<PagePlaneRanges, PagedKvLayoutError> {
+    pub fn page_ranges(self, physical_page: u32) -> Result<PagePlaneRanges, PagedKvLayoutError> {
         if physical_page >= self.physical_pages {
             return Err(PagedKvLayoutError::PageOutOfRange);
         }
@@ -354,10 +350,12 @@ impl PagedKvLayout {
         let end = start
             .checked_add(page_values)
             .ok_or(PagedKvLayoutError::ArithmeticOverflow)?;
-        let value_start = self.plane_bytes()?
+        let value_start = self
+            .plane_bytes()?
             .checked_add(start)
             .ok_or(PagedKvLayoutError::ArithmeticOverflow)?;
-        let value_end = self.plane_bytes()?
+        let value_end = self
+            .plane_bytes()?
             .checked_add(end)
             .ok_or(PagedKvLayoutError::ArithmeticOverflow)?;
         Ok(PagePlaneRanges {
@@ -403,7 +401,8 @@ impl PagedKvLayout {
         let index = linear
             .checked_mul(self.element_bytes as u64)
             .ok_or(PagedKvLayoutError::ArithmeticOverflow)?;
-        let value = self.plane_bytes()?
+        let value = self
+            .plane_bytes()?
             .checked_add(index)
             .ok_or(PagedKvLayoutError::ArithmeticOverflow)?;
         Ok(KvElementOffsets { key: index, value })
@@ -435,11 +434,17 @@ mod paged_kv_layout_tests {
         );
         assert_eq!(
             layout.element_offsets(0, 1, 0, 0, 0),
-            Ok(KvElementOffsets { key: 64, value: 320 })
+            Ok(KvElementOffsets {
+                key: 64,
+                value: 320,
+            })
         );
         assert_eq!(
             layout.element_offsets(1, 0, 0, 0, 0),
-            Ok(KvElementOffsets { key: 128, value: 384 })
+            Ok(KvElementOffsets {
+                key: 128,
+                value: 384,
+            })
         );
     }
 
@@ -465,11 +470,26 @@ mod paged_kv_layout_tests {
     #[test]
     fn rejects_every_out_of_range_coordinate() {
         let layout = layout();
-        assert_eq!(layout.element_offsets(2, 0, 0, 0, 0), Err(PagedKvLayoutError::PageOutOfRange));
-        assert_eq!(layout.element_offsets(0, 2, 0, 0, 0), Err(PagedKvLayoutError::LayerOutOfRange));
-        assert_eq!(layout.element_offsets(0, 0, 1, 0, 0), Err(PagedKvLayoutError::HeadOutOfRange));
-        assert_eq!(layout.element_offsets(0, 0, 0, 16, 0), Err(PagedKvLayoutError::TokenOutOfRange));
-        assert_eq!(layout.element_offsets(0, 0, 0, 0, 2), Err(PagedKvLayoutError::ChannelOutOfRange));
+        assert_eq!(
+            layout.element_offsets(2, 0, 0, 0, 0),
+            Err(PagedKvLayoutError::PageOutOfRange)
+        );
+        assert_eq!(
+            layout.element_offsets(0, 2, 0, 0, 0),
+            Err(PagedKvLayoutError::LayerOutOfRange)
+        );
+        assert_eq!(
+            layout.element_offsets(0, 0, 1, 0, 0),
+            Err(PagedKvLayoutError::HeadOutOfRange)
+        );
+        assert_eq!(
+            layout.element_offsets(0, 0, 0, 16, 0),
+            Err(PagedKvLayoutError::TokenOutOfRange)
+        );
+        assert_eq!(
+            layout.element_offsets(0, 0, 0, 0, 2),
+            Err(PagedKvLayoutError::ChannelOutOfRange)
+        );
     }
 
     #[test]
