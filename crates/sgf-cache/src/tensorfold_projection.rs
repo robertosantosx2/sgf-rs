@@ -95,6 +95,9 @@ pub struct PoolSnapshot {
     pub mappings: Vec<(LogicalPage, SlotLifetime)>,
     pub retained_snapshots: Vec<(u64, Vec<(LogicalPage, SlotLifetime)>)>,
     pub reusable_slots: Vec<(SlotLifetime, ReuseKind)>,
+    /// Persistent per-index generation high-watermarks, including currently absent slots.
+    /// The engine must retain these until the pool generation is destroyed.
+    pub slot_generation_watermarks: Vec<(u32, u64)>,
     pub complete: bool,
     pub synchronization_uncertain: bool,
 }
@@ -353,6 +356,13 @@ impl PoolProjection {
         }
         let mut acquired: BTreeSet<SlotLifetime> = BTreeSet::new();
         let mut highest_slot_generation: BTreeMap<u32, u64> = BTreeMap::new();
+        for (slot_index, generation) in &snapshot.slot_generation_watermarks {
+            if *generation == 0
+                || highest_slot_generation.insert(*slot_index, *generation).is_some()
+            {
+                return Err(ProjectionError::InvalidSnapshot);
+            }
+        }
         let mut mappings: BTreeMap<LogicalPage, SlotLifetime> = BTreeMap::new();
         let mut snapshots: BTreeMap<u64, BTreeMap<LogicalPage, SlotLifetime>> = BTreeMap::new();
         let mut reusable: BTreeMap<SlotLifetime, ReuseKind> = BTreeMap::new();
@@ -698,6 +708,7 @@ mod tests {
             mappings: vec![(page(0), slot(2, 1))],
             retained_snapshots: vec![],
             reusable_slots: vec![],
+            slot_generation_watermarks: vec![],
             complete: true,
             synchronization_uncertain: false,
         })
@@ -730,11 +741,74 @@ mod tests {
                 mappings: vec![],
                 retained_snapshots: vec![],
                 reusable_slots: vec![],
+            slot_generation_watermarks: vec![],
                 complete: true,
                 synchronization_uncertain: false,
             }),
             Err(ProjectionError::InvalidSnapshot)
         );
+    }
+
+    #[test]
+    fn snapshot_watermark_preserves_generation_for_absent_released_slots() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(4, 3) }))
+            .unwrap();
+        p.apply(&event(
+            2,
+            PoolEvent::SlotReusable {
+                slot: slot(4, 3),
+                kind: ReuseKind::PoolCapacityReusable,
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            p.apply(&event(4, PoolEvent::SlotAcquired { slot: slot(8, 1) })),
+            Ok(ProjectionOutcome::NeedsSnapshot)
+        );
+
+        p.reconcile(&PoolSnapshot {
+            pool: pool(),
+            through_sequence: 4,
+            active_slots: vec![slot(8, 1)],
+            mappings: vec![],
+            retained_snapshots: vec![],
+            reusable_slots: vec![],
+            slot_generation_watermarks: vec![(4, 3), (8, 1)],
+            complete: true,
+            synchronization_uncertain: false,
+        })
+        .unwrap();
+
+        assert_eq!(
+            p.apply(&event(5, PoolEvent::SlotAcquired { slot: slot(4, 2) })),
+            Err(ProjectionError::MappingConflict)
+        );
+        assert_eq!(
+            p.apply(&event(5, PoolEvent::SlotAcquired { slot: slot(4, 4) })),
+            Ok(ProjectionOutcome::Applied)
+        );
+    }
+
+    #[test]
+    fn snapshot_rejects_duplicate_or_zero_slot_generation_watermarks() {
+        for watermarks in [vec![(4, 0)], vec![(4, 2), (4, 3)]] {
+            let mut p = PoolProjection::new(pool()).unwrap();
+            assert_eq!(
+                p.reconcile(&PoolSnapshot {
+                    pool: pool(),
+                    through_sequence: 0,
+                    active_slots: vec![],
+                    mappings: vec![],
+                    retained_snapshots: vec![],
+                    reusable_slots: vec![],
+                    slot_generation_watermarks: watermarks,
+                    complete: true,
+                    synchronization_uncertain: false,
+                }),
+                Err(ProjectionError::InvalidSnapshot)
+            );
+        }
     }
 
     #[test]
@@ -1151,6 +1225,7 @@ mod tests {
                 mappings: vec![],
                 retained_snapshots: vec![],
                 reusable_slots: vec![],
+            slot_generation_watermarks: vec![],
                 complete: true,
                 synchronization_uncertain: true,
             }),
@@ -1168,6 +1243,7 @@ mod tests {
             mappings: vec![],
             retained_snapshots: vec![],
             reusable_slots: vec![],
+            slot_generation_watermarks: vec![],
             complete: true,
             synchronization_uncertain: false,
         };
@@ -1189,6 +1265,7 @@ mod tests {
             mappings: vec![],
             retained_snapshots: vec![],
             reusable_slots: vec![(slot(4, 2), ReuseKind::PoolCapacityReusable)],
+            slot_generation_watermarks: vec![],
             complete: true,
             synchronization_uncertain: false,
         };
@@ -1302,6 +1379,7 @@ mod tests {
             mappings: vec![(page(0), slot(1, 2))],
             retained_snapshots: vec![],
             reusable_slots: vec![],
+            slot_generation_watermarks: vec![],
             complete: true,
             synchronization_uncertain: false,
         };
@@ -1475,6 +1553,7 @@ mod tests {
             mappings: vec![],
             retained_snapshots: vec![],
             reusable_slots: vec![],
+            slot_generation_watermarks: vec![],
             complete: true,
             synchronization_uncertain: false,
         };
