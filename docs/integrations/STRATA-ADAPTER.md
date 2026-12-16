@@ -1,6 +1,6 @@
 # Strata adapter dossier
 
-**Status:** source-verified integration design; no Strata code or SGF runtime adapter is implemented.  
+**Status:** source-verified design plus a metadata-only checkpoint/stage observation model in SGF-RS; no native Strata producer, FFI or runtime hook.  
 **Runtime:** [alesha-pro/Strata](https://github.com/alesha-pro/Strata).  
 **LEONES evidence:** [Strata subproject](https://github.com/robertosantosx2/LEONES/blob/main/docs/subprojects/Strata/README.md) and [Qwen4-35B-A3B MSI record](https://github.com/robertosantosx2/LEONES/blob/main/docs/subprojects/Strata/QWEN4-35B-A3B-GSQ-RCO-IQ3-XXS-MSI-2026-12-08.md).
 
@@ -91,4 +91,4 @@ Those figures are not SGF integration results. They are evidence that Strata's e
 - **S3 — CoRE directory observation:** report logical prefix to native checkpoint/image locations; no external tensor copies.
 - **S4 — opt-in native eviction request:** only when Strata exposes an atomic checkpoint release API and all lifetime/differential tests pass.
 
-No stage has been implemented or run. Do not modify the MSI runtime configuration or infer compatibility from the single Qwen4 smoke campaign.
+S0 source pinning is refreshed to Strata's `integration/upstream-main-20261216` base (`51c71e19`). The SGF-RS model copies checkpoint, per-layer K/V metadata, pinned shared-prefix state, unchanged-prefix extent, pending-copy state and atomic stage grouping. It does not expose physical `ConversationBuffer` locations, release checkpoints, or modify Strata. S1 native event production and later stages remain unimplemented. Do not infer runtime compatibility from the single Qwen4 smoke campaign.
