@@ -1482,6 +1482,4 @@ mod tests {
         assert_eq!(p.last_sequence(), 1);
         assert!(!p.is_complete());
     }
-
-
 }
