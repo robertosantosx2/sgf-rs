@@ -7,6 +7,15 @@ pub use event_replay::{
     RuntimeEventProcessor,
 };
 pub mod events;
+pub mod tensorfold_projection;
+pub use tensorfold_projection::{
+    LogicalPage as TensorFoldLogicalPage, PageVersion as TensorFoldPageVersion,
+    PoolEvent as TensorFoldPoolEvent, PoolEventEnvelope as TensorFoldPoolEventEnvelope,
+    PoolIdentity as TensorFoldPoolIdentity, PoolProjection as TensorFoldPoolProjection,
+    PoolSnapshot as TensorFoldPoolSnapshot, ProjectionError as TensorFoldProjectionError,
+    ProjectionOutcome as TensorFoldProjectionOutcome, ReuseKind as TensorFoldReuseKind,
+    SlotLifetime as TensorFoldSlotLifetime, project_core_replicas as project_tensorfold_replicas,
+};
 pub mod identity;
 pub use events::{EVENT_PROTOCOL_VERSION, EventEnvelope, EventError, RuntimeEvent};
 pub use identity::{
@@ -47,6 +56,20 @@ pub enum ReplicaLocation {
     },
     /// Shared host-tier object.
     Host { object: u64, generation: u64 },
+    /// Exact TensorFold Vulkan paged-KV slot lifetime.
+    ///
+    /// All fields are preserved independently; this is deliberately not packed into
+    /// allocation or generation. arena_generation is the SGF runtime generation
+    /// used by the CoRE event protocol, while runtime_instance identifies the
+    /// TensorFold runtime instance.
+    TensorFoldVulkan {
+        runtime_instance: u64,
+        arena_generation: u64,
+        pool_id: u64,
+        pool_generation: u64,
+        slot_index: u32,
+        slot_generation: u64,
+    },
 }
 
 /// Directory record for one logical block and its physical copies.
@@ -235,6 +258,9 @@ impl TransferTxn {
         let destination_generation = match self.destination {
             ReplicaLocation::InstanceHbm { generation, .. }
             | ReplicaLocation::Host { generation, .. } => generation,
+            ReplicaLocation::TensorFoldVulkan {
+                arena_generation, ..
+            } => arena_generation,
         };
         let source_is_pinned = directory
             .entries
