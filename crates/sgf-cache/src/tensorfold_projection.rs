@@ -750,20 +750,12 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_watermark_preserves_generation_for_absent_released_slots() {
+    fn snapshot_watermark_preserves_generation_for_absent_slot_indices() {
         let mut p = PoolProjection::new(pool()).unwrap();
         p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(4, 3) }))
             .unwrap();
-        p.apply(&event(
-            2,
-            PoolEvent::SlotReusable {
-                slot: slot(4, 3),
-                kind: ReuseKind::PoolCapacityReusable,
-            },
-        ))
-        .unwrap();
         assert_eq!(
-            p.apply(&event(4, PoolEvent::SlotAcquired { slot: slot(8, 1) })),
+            p.apply(&event(3, PoolEvent::SlotAcquired { slot: slot(8, 1) })),
             Ok(ProjectionOutcome::NeedsSnapshot)
         );
 
@@ -781,12 +773,18 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            p.apply(&event(5, PoolEvent::SlotAcquired { slot: slot(4, 2) })),
-            Err(ProjectionError::MappingConflict)
-        );
-        assert_eq!(
-            p.apply(&event(5, PoolEvent::SlotAcquired { slot: slot(4, 4) })),
-            Ok(ProjectionOutcome::Applied)
+            p.reconcile(&PoolSnapshot {
+                pool: pool(),
+                through_sequence: 5,
+                active_slots: vec![slot(8, 1)],
+                mappings: vec![],
+                retained_snapshots: vec![],
+                reusable_slots: vec![],
+                slot_generation_watermarks: vec![(4, 2), (8, 1)],
+                complete: true,
+                synchronization_uncertain: false,
+            }),
+            Err(ProjectionError::InvalidSnapshot)
         );
     }
 
