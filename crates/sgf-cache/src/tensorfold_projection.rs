@@ -710,7 +710,7 @@ mod tests {
             mappings: vec![(page(0), slot(2, 1))],
             retained_snapshots: vec![],
             reusable_slots: vec![],
-                slot_generation_watermarks: vec![(1, 1), (2, 1)],
+            slot_generation_watermarks: vec![(1, 1), (2, 1)],
             complete: true,
             synchronization_uncertain: false,
         })
@@ -768,7 +768,7 @@ mod tests {
             mappings: vec![],
             retained_snapshots: vec![],
             reusable_slots: vec![],
-                slot_generation_watermarks: vec![(4, 3), (8, 1)],
+            slot_generation_watermarks: vec![(4, 3), (8, 1)],
             complete: true,
             synchronization_uncertain: false,
         })
@@ -783,7 +783,7 @@ mod tests {
                     mappings: vec![],
                     retained_snapshots: vec![],
                     reusable_slots: vec![],
-                slot_generation_watermarks: watermarks,
+                    slot_generation_watermarks: watermarks,
                     complete: true,
                     synchronization_uncertain: false,
                 }),
@@ -804,7 +804,7 @@ mod tests {
                     mappings: vec![],
                     retained_snapshots: vec![],
                     reusable_slots: vec![],
-                slot_generation_watermarks: watermarks,
+                    slot_generation_watermarks: watermarks,
                     complete: true,
                     synchronization_uncertain: false,
                 }),
@@ -1321,7 +1321,7 @@ mod tests {
             mappings: vec![],
             retained_snapshots: vec![],
             reusable_slots: vec![],
-                slot_generation_watermarks: vec![],
+            slot_generation_watermarks: vec![],
             complete: true,
             synchronization_uncertain: false,
         };
@@ -1343,7 +1343,7 @@ mod tests {
             mappings: vec![],
             retained_snapshots: vec![],
             reusable_slots: vec![(slot(4, 2), ReuseKind::PoolCapacityReusable)],
-                slot_generation_watermarks: vec![],
+            slot_generation_watermarks: vec![],
             complete: true,
             synchronization_uncertain: false,
         };
@@ -1457,7 +1457,7 @@ mod tests {
             mappings: vec![(page(0), slot(1, 2))],
             retained_snapshots: vec![],
             reusable_slots: vec![],
-                slot_generation_watermarks: vec![],
+            slot_generation_watermarks: vec![],
             complete: true,
             synchronization_uncertain: false,
         };
@@ -1631,7 +1631,7 @@ mod tests {
             mappings: vec![],
             retained_snapshots: vec![],
             reusable_slots: vec![],
-                slot_generation_watermarks: vec![],
+            slot_generation_watermarks: vec![],
             complete: true,
             synchronization_uncertain: false,
         };
