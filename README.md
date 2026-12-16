@@ -16,6 +16,9 @@ All contributions MUST follow [Beautiful Rust](https://github.com/morganlinton/B
 - `sgf-recall`: deterministic lexical recall baseline, configurable write policy, and an initial rewrite-aware APP victim-selection policy.
 - `sgf-cache`: versioned canonical KV compatibility manifests, injected cryptographic digest interface, chained prefix identity, in-process replica directory, pin-aware reclamation and source-pinned transfer commit primitives.
 - `sgf-bench`: synthetic attention reference, single-pool and three-tier residency simulators, APP-aware HBM/host eviction, deterministic agentic trace generator and paired LRU/APP replay.
+- `sgf-engine-observer`: safe telemetry codec, deterministic replay and bounded non-blocking queue.
+- `sgf-engine-llm-asm`: safe scheduler work-row adapter and checked page-major K/V layout arithmetic; no native FFI or executor hook.
+- `sgf-engine-strata`: metadata-only observation model for parked conversation checkpoints and atomic layer-split eligibility.
 - `sgf-cli`: command-line ingest and store inspection.
 
 See [Architecture](docs/ARCHITECTURE.md), [Algorithm](docs/ALGORITHM.md), [Implementation status](IMPLEMENTATION-STATUS.md), and the [research review](research/ALGORITHM-REVIEW.md). Runtime integration is being prepared for [TensorFold](docs/integrations/TENSORFOLD-ADAPTER.md), [Strata](docs/integrations/STRATA-ADAPTER.md) and [LLM.asm](docs/integrations/LLM-ASM-ADAPTER.md) under the shared [engine-neutral integration contract](docs/ENGINE-INTEGRATION-ARCHITECTURE.md). The multi-instance agentic KV work is tracked in the [CoRE/APP paper review](research/CORE-APP-REVIEW.md), [residency control-plane design](docs/MULTI-INSTANCE-KV-RESIDENCY.md), [adaptive eviction specification](docs/ADAPTIVE-PREFIX-PORTFOLIO.md), and [trace benchmark plan](docs/AGENTIC-KV-TRACE-BENCHMARK.md), and the [simulator usage and evidence boundary](docs/AGENTIC-KV-SIMULATOR.md).
@@ -39,7 +42,7 @@ The workspace has no third-party Rust dependencies and forbids unsafe code.
 
 The prototype's centroid attention is exact only in the special case where all keys represented by a well are identical. Heterogeneous-key centroid attention is approximate. The merge weights are independent engineering hypotheses, not paper parameters. Recall is lexical, not semantic; write-gate signals are supplied by the caller and do not constitute a privacy classifier.
 
-Not implemented: model K/V extraction, RoPE frame mapping, per-layer/per-head layout, GQA/MQA/hybrid-attention adapters, exact causal KV restoration, GPU kernels, model-level long-context benchmarks, or runtime adapters for TensorFold, Strata and LLM.asm. Their source-verified integration dossiers are design artifacts, not compatibility claims.
+Not implemented: model K/V extraction, RoPE frame mapping, GQA/MQA/hybrid-attention adapters, exact causal KV restoration, GPU kernels, model-level long-context benchmarks, native runtime producers/transport, or live engine control. TensorFold's pool projection, llm.asm's scheduler/layout adapter and Strata's checkpoint observer model are host-side metadata contracts only; they do not read or move native KV tensors.
 
 The paper's reported results are external claims and have not been independently reproduced here. The reported resident SGF state must not be confused with total model/process memory. Patent/IP review remains necessary; no patent clearance is implied.
 
