@@ -799,10 +799,7 @@ mod tests {
         let held_page = page(9);
 
         projection
-            .apply(&event(
-                1,
-                PoolEvent::SlotAcquired { slot: held_slot },
-            ))
+            .apply(&event(1, PoolEvent::SlotAcquired { slot: held_slot }))
             .unwrap();
         projection
             .apply(&event(
