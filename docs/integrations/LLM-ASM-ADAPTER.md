@@ -1,6 +1,6 @@
 # LLM.asm adapter dossier
 
-**Status:** source-verified integration design; no LLM.asm adapter or NASM hook is implemented.  
+**Status:** SGF-RS has a safe host-side scheduler work-row adapter and checked page-major layout arithmetic; no NASM producer, FFI, or executor integration is implemented.  
 **Runtime:** [alesha-pro/llm.asm](https://github.com/alesha-pro/llm.asm).  
 **LEONES evidence:** [Qwen3-0.6B context report](https://github.com/robertosantosx2/LEONES/blob/main/docs/benchmarks/llm-asm-qwen3-0.6b-context-2026-11-25.md), [AVX-VNNI artifact manifest](https://github.com/robertosantosx2/LEONES/blob/main/research/experiments/qwen3-batched-prefill-avx-vnni-integration-20261203/ARTIFACT-MANIFEST.md).
 
@@ -100,20 +100,12 @@ Any event transport must include ABI version, arena generation, request sequence
 
 No stage has been implemented or run. LEONES CPU inference/context and AVX-VNNI results are not SGF cache integration evidence.
 
-## 9. Target-fork readiness: scheduler ABI is absent from the inspected fork main
+## 9. Target-fork readiness: scheduler ABI is now present in the fork main
 
-The user's fork was inspected separately:
+The earlier blocker is resolved. The fork now contains the paged scheduler through [PR #14](https://github.com/robertosantosx2/llm.asm/pull/14), squash commit `3522596a2c73af16fede0ddc2e085dd97a8d3b07`. The safe SGF-RS work-row adapter pins that revision and validates the 24-byte `work` ABI.
 
-- `robertosantosx2/llm.asm` main tree: `677cd6c893ae884842c21d3776f44d4b0663148d`, 233 entries.
-- It contains `shared/transformer.asm`, but the inspected main tree does **not** contain `00-engine/runtime/scheduler/README.md`, `scheduler_abi.inc`, `radix.inc` or `scheduler.asm`.
-- Those scheduler files are present in official `alesha-pro/llm.asm` main at `80a76a9ee98e80dba5aaa426b2b756d37f1a7ec5`.
+[PR #15](https://github.com/robertosantosx2/llm.asm/pull/15) records the source-audited executor gap. [PR #16](https://github.com/robertosantosx2/llm.asm/pull/16) specifies the additive page-major K/V layout and ABI proposal. Neither changes the runtime executor.
 
-The LEONES AVX-VNNI artifact records the historical upstream PR #112 head `46228fcf8f64b2086ac08c90ff467e8ea2b49fcd`; it does not establish that the current fork main contains the scheduler subsystem.
+The current transformer still uses its existing contiguous K/V cache, while the scheduler stores opaque per-token records in its own page pool. The next implementation must define an explicit layout-aware executor boundary and preserve the contiguous backend as the reference/fallback. Physical page IDs must come from the scheduler owner; they cannot be inferred from slot IDs or logical positions.
 
-This blocks a native scheduler adapter against the current fork main. Before coding, choose one of:
-
-1. identify a fork branch/commit that contains the paged scheduler and pin it;
-2. sync the required upstream scheduler into the fork through a separately reviewed PR; or
-3. target official upstream and coordinate the observer hook there.
-
-Until then, the adapter can only consume offline scheduler traces. Do not write NASM integration against ABI files absent from the target branch.
+The SGF layout calculator is host-side arithmetic only. It does not allocate the planes, expose pointers, execute attention, or prove numerical equivalence.
