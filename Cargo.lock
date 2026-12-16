@@ -29,6 +29,13 @@ name = "sgf-core"
 version = "0.1.0"
 
 [[package]]
+name = "sgf-engine-llm-asm"
+version = "0.1.0"
+dependencies = [
+ "sgf-engine-observer",
+]
+
+[[package]]
 name = "sgf-engine-observer"
 version = "0.1.0"
 

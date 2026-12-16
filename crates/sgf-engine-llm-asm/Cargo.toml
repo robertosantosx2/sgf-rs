@@ -1,0 +1,13 @@
+[package]
+name = "sgf-engine-llm-asm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Safe scheduler work-row and observer-event contract for llm.asm"
+
+[dependencies]
+sgf-engine-observer = { path = "../sgf-engine-observer" }
+
+[lints]
+workspace = true

@@ -134,7 +134,7 @@ LEONES main was inspected at `919d578fce4b629c79ef8716ed154c10cfacf89e` and the 
 ### Integrated on main
 
 - [PR #111 — read-only TensorFold pool projection model](https://github.com/robertosantosx2/sgf-rs/pull/111), squash-merged as `80189b7`. The initial formatting failure was limited to excess blank lines at the end of `tensorfold_projection.rs`; after correction, the complete CI workflow passed in [run #49746976390](https://github.com/robertosantosx2/sgf-rs/actions/runs/49746976390).
-- [PR #112 — LLM.asm observer-only adapter contract](https://github.com/robertosantosx2/sgf-rs/pull/112), squash-merged as `e944db0`. The candidate scheduler ABI remains upstream and unmerged.
+- [PR #112 — LLM.asm observer-only adapter contract](https://github.com/robertosantosx2/sgf-rs/pull/112), squash-merged as `e944db0`. The scheduler ABI was subsequently integrated upstream by [llm.asm PR #14](https://github.com/robertosantosx2/llm.asm/pull/14), squash commit `3522596a2c73af16fede0ddc2e085dd97a8d3b07`.
 - [PR #113 — safe LLM.asm observer codec and replay](https://github.com/robertosantosx2/sgf-rs/pull/113), squash-merged as `37a9a8e`; full formatting, MSI-script syntax, Clippy, workspace tests, rustdoc and release build passed in [run #49747318866](https://github.com/robertosantosx2/sgf-rs/actions/runs/49747318866).
 
 ### New observer crate
@@ -148,9 +148,9 @@ The workspace now includes `sgf-engine-observer`. It provides a dependency-free 
 ### Current open work
 
 - [PR #114 — bounded non-blocking observer telemetry queue](https://github.com/robertosantosx2/sgf-rs/pull/114), squash-merged as `8223f83`; the full CI workflow passed in [run #49747971865](https://github.com/robertosantosx2/sgf-rs/actions/runs/49747971865) and [run #49747980752](https://github.com/robertosantosx2/sgf-rs/actions/runs/49747980752). The queue is a standalone offline primitive, not a native runtime producer or process transport.
-- LLM.asm O2 remains blocked on the upstream scheduler ABI proposal [PR #14](https://github.com/robertosantosx2/llm.asm/pull/14). Until the ABI is merged or pinned, no executor hook is safe to implement.
+- The upstream paged-KV scheduler ABI is now integrated in llm.asm [PR #14](https://github.com/robertosantosx2/llm.asm/pull/14). SGF-RS [PR #117](https://github.com/robertosantosx2/sgf-rs/pull/117) adds a safe, metadata-only 24-byte scheduler work-row mapping to the observer codec; its CI and review are pending. This does not install a native executor hook.
 - TensorFold still requires upstream agreement on read-only lifecycle instrumentation and a real Vulkan validation path.
-- Strata remains at source-verified adapter design; no native hook or KV adapter is implemented.
+- Strata now has a source-verified scheduler work-row adapter slice in [PR #117](https://github.com/robertosantosx2/sgf-rs/pull/117). It validates copied plan/completion metadata and preserves slot-version correlation; no native producer, scheduler FFI, KV pointer access, or executor hook is implemented.
 - No real model, GPU, MSI, TTFT, prefill/decode, memory-transfer, or quality experiment has been run for these integrations.
 
 ### Evidence boundary
