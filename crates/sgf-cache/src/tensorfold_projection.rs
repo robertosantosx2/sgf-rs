@@ -383,7 +383,11 @@ impl PoolProjection {
             Ok(())
         };
 
+        let mut active_seen = BTreeSet::new();
         for slot in &snapshot.active_slots {
+            if !active_seen.insert(*slot) {
+                return Err(ProjectionError::InvalidSnapshot);
+            }
             add_slot(*slot)?;
         }
         for (page, slot) in &snapshot.mappings {
@@ -411,8 +415,10 @@ impl PoolProjection {
             }
             snapshots.insert(*id, retained);
         }
+        let mut reusable_seen = BTreeSet::new();
         for (slot, kind) in &snapshot.reusable_slots {
-            if mappings.values().any(|mapped| mapped == slot)
+            if !reusable_seen.insert(*slot)
+                || mappings.values().any(|mapped| mapped == slot)
                 || snapshots
                     .values()
                     .any(|held| held.values().any(|mapped| mapped == slot))
@@ -1631,6 +1637,49 @@ mod tests {
             Err(ProjectionError::PhysicalIdentityConflict)
         );
     }
+    #[test]
+    fn snapshot_rejects_duplicate_active_and_reusable_slot_entries() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        let duplicate_active = PoolSnapshot {
+            pool: pool(),
+            through_sequence: 4,
+            active_slots: vec![slot(4, 1), slot(4, 1)],
+            mappings: vec![],
+            retained_snapshots: vec![],
+            reusable_slots: vec![],
+            slot_generation_watermarks: vec![(4, 1)],
+            complete: true,
+            synchronization_uncertain: false,
+        };
+        assert_eq!(
+            p.reconcile(&duplicate_active),
+            Err(ProjectionError::InvalidSnapshot)
+        );
+        assert_eq!(p.last_sequence(), 0);
+        assert!(p.is_complete());
+
+        let duplicate_reusable = PoolSnapshot {
+            pool: pool(),
+            through_sequence: 5,
+            active_slots: vec![slot(4, 1)],
+            mappings: vec![],
+            retained_snapshots: vec![],
+            reusable_slots: vec![
+                (slot(4, 1), ReuseKind::PoolCapacityReusable),
+                (slot(4, 1), ReuseKind::BackingReleased),
+            ],
+            slot_generation_watermarks: vec![(4, 1)],
+            complete: true,
+            synchronization_uncertain: false,
+        };
+        assert_eq!(
+            p.reconcile(&duplicate_reusable),
+            Err(ProjectionError::InvalidSnapshot)
+        );
+        assert_eq!(p.last_sequence(), 0);
+        assert!(p.is_complete());
+    }
+
     #[test]
     fn authoritative_snapshot_cannot_roll_back_observed_slot_generation() {
         let mut p = PoolProjection::new(pool()).unwrap();
