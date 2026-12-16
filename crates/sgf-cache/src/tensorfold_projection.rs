@@ -793,6 +793,85 @@ mod tests {
     }
 
     #[test]
+    fn slot_reuse_waits_for_every_retained_snapshot_reference() {
+        let mut projection = PoolProjection::new(pool()).unwrap();
+        let held_slot = slot(4, 1);
+        let held_page = page(9);
+
+        projection
+            .apply(&event(
+                1,
+                PoolEvent::SlotAcquired { slot: held_slot },
+            ))
+            .unwrap();
+        projection
+            .apply(&event(
+                2,
+                PoolEvent::PageMapped {
+                    page: held_page,
+                    slot: held_slot,
+                },
+            ))
+            .unwrap();
+
+        for (sequence, snapshot_id) in [(3, 10), (4, 11)] {
+            projection
+                .apply(&event(
+                    sequence,
+                    PoolEvent::SnapshotRetained {
+                        snapshot_id,
+                        mappings: vec![(held_page, held_slot)],
+                    },
+                ))
+                .unwrap();
+        }
+
+        projection
+            .apply(&event(
+                5,
+                PoolEvent::PageUnmapped {
+                    page: held_page,
+                    prior: held_slot,
+                },
+            ))
+            .unwrap();
+        projection
+            .apply(&event(6, PoolEvent::SnapshotReleased { snapshot_id: 10 }))
+            .unwrap();
+
+        assert_eq!(
+            projection.apply(&event(
+                7,
+                PoolEvent::SlotReusable {
+                    slot: held_slot,
+                    kind: ReuseKind::PoolCapacityReusable,
+                },
+            )),
+            Err(ProjectionError::SlotStillReferenced)
+        );
+        assert_eq!(projection.last_sequence(), 6);
+        assert!(projection.is_complete());
+
+        projection
+            .apply(&event(7, PoolEvent::SnapshotReleased { snapshot_id: 11 }))
+            .unwrap();
+        projection
+            .apply(&event(
+                8,
+                PoolEvent::SlotReusable {
+                    slot: held_slot,
+                    kind: ReuseKind::PoolCapacityReusable,
+                },
+            ))
+            .unwrap();
+
+        assert_eq!(
+            projection.reusable().get(&held_slot),
+            Some(&ReuseKind::PoolCapacityReusable)
+        );
+    }
+
+    #[test]
     fn reusable_slot_cannot_be_remapped_or_retained() {
         let mut p = PoolProjection::new(pool()).unwrap();
         p.apply(&event(1, PoolEvent::SlotAcquired { slot: slot(1, 1) }))
