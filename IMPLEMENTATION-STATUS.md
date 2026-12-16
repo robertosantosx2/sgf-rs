@@ -159,3 +159,30 @@ The workspace now includes `sgf-engine-observer`. It provides a dependency-free 
 The current merged work advances offline contracts, codecs, replay and projection semantics. It does not demonstrate physical KV residency control, distributed CoRE, real APP-driven eviction, native cache restoration, numerical attention equivalence, or measurable inference improvement. Each engine remains the sole owner of its allocator, tensors, synchronization and physical reclamation.
 
 Issue [#99](https://github.com/robertosantosx2/sgf-rs/issues/99) was closed after confirming field-level rustdoc on the exported simulator configuration and result fields. Workspace-wide `missing_docs` enforcement remains a separate audit.
+
+
+## Engine integration checkpoint — 2026-12-16
+
+### LLM.asm
+
+- The fork scheduler was integrated by [llm.asm PR #14](https://github.com/robertosantosx2/llm.asm/pull/14), squash commit `3522596a2c73af16fede0ddc2e085dd97a8d3b07`.
+- [llm.asm PR #15](https://github.com/robertosantosx2/llm.asm/pull/15) records the Qwen3 executor integration gap; [PR #16](https://github.com/robertosantosx2/llm.asm/pull/16) specifies the additive page-major K/V layout proposal.
+- SGF-RS has a safe 24-byte scheduler work-row adapter and a checked calculator for separate K/V planes with layout `[page][layer][kv_head][token_in_page][head_dim]`.
+- The scheduler's existing opaque per-token KV record and the transformer's contiguous K/V cache are not yet connected. The adapter does not infer physical page IDs from logical slots, expose pointers, or call the NASM scheduler.
+
+### Strata
+
+- Current source audit base: `integration/upstream-main-20261216` at `51c71e19b53e8628e2c54809a497d2d75525a7c5`.
+- Strata PR #13 was merged into that integration branch as `924b98e873c6383f533fc5836782589eb81c36a7`; its CPU-only ColdStore regressions passed in LEONES run [#49750469925](https://github.com/robertosantosx2/LEONES/actions/runs/49750469925).
+- Adaptive DMA PRs #11/#12 remain stacked on the older PR9539 base. LEONES run [#49779077102](https://github.com/robertosantosx2/LEONES/actions/runs/49779077102) is the pinned CUDA 13.0 / SM86 compile-only gate and must finish before those branches can be resolved.
+- SGF's Strata observer model copies checkpoint, per-layer KV, pin, unchanged-prefix, pending-copy and stage metadata. It emits only advisory eligibility; Strata retains ownership and performs any release.
+
+### TensorFold
+
+- SGF-RS contains a host-only read-only projection of pool events and authoritative snapshots, including pool/slot generations, COW, snapshots and safe-reuse state.
+- TensorFold's upstream observer remains unimplemented. No live Vulkan lifecycle data is exposed through the public C ABI; Stage A still requires maintainer agreement and a TensorFold-owned API.
+- Ash has not replied to the coordination comment on [TensorFold #2444](https://github.com/ashhart/TensorFold/issues/2444). No upstream issue or PR has been opened and no TensorFold files have been changed.
+
+### Validation boundary
+
+All SGF adapter code in this checkpoint is host-side and metadata-only. The Strata CPU ColdStore suite and llm.asm PR #17 CI are separate engine tests, not SGF integration tests. The Strata adaptive DMA run is compile-only while in progress; no MSI/GPU execution, KV tensor parity, runtime transport or throughput result is claimed.
