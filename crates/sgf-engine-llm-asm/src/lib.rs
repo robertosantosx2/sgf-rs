@@ -390,23 +390,18 @@ impl PagedKvLayout {
         if channel >= self.head_dim {
             return Err(PagedKvLayoutError::ChannelOutOfRange);
         }
-        let index = (((((physical_page as u64)
+        let linear = (physical_page as u64)
             .checked_mul(self.layers as u64)
-            .ok_or(PagedKvLayoutError::ArithmeticOverflow)?
-            .checked_add(layer as u64)
-            .ok_or(PagedKvLayoutError::ArithmeticOverflow)?
-            .checked_mul(self.kv_heads as u64)
-            .ok_or(PagedKvLayoutError::ArithmeticOverflow)?
-            .checked_add(kv_head as u64)
-            .ok_or(PagedKvLayoutError::ArithmeticOverflow)?
-            .checked_mul(SCHEDULER_PAGE_TOKENS as u64)
-            .ok_or(PagedKvLayoutError::ArithmeticOverflow)?
-            .checked_add(token_in_page as u64)
-            .ok_or(PagedKvLayoutError::ArithmeticOverflow)?
-            .checked_mul(self.head_dim as u64)
-            .ok_or(PagedKvLayoutError::ArithmeticOverflow)?
-            .checked_add(channel as u64))
-            .checked_mul(self.element_bytes as u64))
+            .and_then(|v| v.checked_add(layer as u64))
+            .and_then(|v| v.checked_mul(self.kv_heads as u64))
+            .and_then(|v| v.checked_add(kv_head as u64))
+            .and_then(|v| v.checked_mul(SCHEDULER_PAGE_TOKENS as u64))
+            .and_then(|v| v.checked_add(token_in_page as u64))
+            .and_then(|v| v.checked_mul(self.head_dim as u64))
+            .and_then(|v| v.checked_add(channel as u64))
+            .ok_or(PagedKvLayoutError::ArithmeticOverflow)?;
+        let index = linear
+            .checked_mul(self.element_bytes as u64)
             .ok_or(PagedKvLayoutError::ArithmeticOverflow)?;
         let value = self.plane_bytes()?
             .checked_add(index)
