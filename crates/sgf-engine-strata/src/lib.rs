@@ -5,8 +5,7 @@
 //! unpinned checkpoint groups as APP advisory candidates.
 
 /// Source revision used to audit the native checkpoint/KV descriptor fields.
-pub const STRATA_SOURCE_REVISION: &str =
-    "51c71e19b53e8628e2c54809a497d2d75525a7c5";
+pub const STRATA_SOURCE_REVISION: &str = "51c71e19b53e8628e2c54809a497d2d75525a7c5";
 
 const MAX_STAGES: u32 = 64;
 const MAX_LAYERS: usize = 4096;
@@ -78,7 +77,10 @@ impl CheckpointStageObservation {
         if self.unchanged_tokens > self.captured_tokens {
             return Err(AdapterError::InvalidPrefixExtent);
         }
-        if self.stage_count == 0 || self.stage_count > MAX_STAGES || self.stage_index >= self.stage_count {
+        if self.stage_count == 0
+            || self.stage_count > MAX_STAGES
+            || self.stage_index >= self.stage_count
+        {
             return Err(AdapterError::InvalidStage);
         }
         if self.layers.is_empty() {
@@ -88,11 +90,7 @@ impl CheckpointStageObservation {
             return Err(AdapterError::TooManyLayers);
         }
         for (i, layer) in self.layers.iter().enumerate() {
-            if layer.cells == 0
-                || layer.heads == 0
-                || layer.head_dim == 0
-                || layer.page_size == 0
-            {
+            if layer.cells == 0 || layer.heads == 0 || layer.head_dim == 0 || layer.page_size == 0 {
                 return Err(AdapterError::InvalidLayerGeometry(layer.layer_index));
             }
             if self.layers[..i]
@@ -196,7 +194,10 @@ impl CheckpointGroup {
         let first = self.stages.first()?;
         if !first.parked
             || first.pinned
-            || self.stages.iter().any(CheckpointStageObservation::has_pending_copy)
+            || self
+                .stages
+                .iter()
+                .any(CheckpointStageObservation::has_pending_copy)
         {
             return None;
         }
@@ -269,12 +270,22 @@ mod tests {
         let mut pinned = stage(0, 0);
         pinned.stage_count = 1;
         pinned.pinned = true;
-        assert!(CheckpointGroup::new(vec![pinned]).unwrap().app_candidate().is_none());
+        assert!(
+            CheckpointGroup::new(vec![pinned])
+                .unwrap()
+                .app_candidate()
+                .is_none()
+        );
 
         let mut active = stage(0, 0);
         active.stage_count = 1;
         active.parked = false;
-        assert!(CheckpointGroup::new(vec![active]).unwrap().app_candidate().is_none());
+        assert!(
+            CheckpointGroup::new(vec![active])
+                .unwrap()
+                .app_candidate()
+                .is_none()
+        );
     }
 
     #[test]
@@ -282,7 +293,12 @@ mod tests {
         let mut pending = stage(0, 0);
         pending.stage_count = 1;
         pending.layers[0].pending_copy = true;
-        assert!(CheckpointGroup::new(vec![pending]).unwrap().app_candidate().is_none());
+        assert!(
+            CheckpointGroup::new(vec![pending])
+                .unwrap()
+                .app_candidate()
+                .is_none()
+        );
     }
 
     #[test]
