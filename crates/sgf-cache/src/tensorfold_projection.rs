@@ -774,20 +774,22 @@ mod tests {
         })
         .unwrap();
 
-        assert_eq!(
-            p.reconcile(&PoolSnapshot {
-                pool: pool(),
-                through_sequence: 5,
-                active_slots: vec![slot(8, 1)],
-                mappings: vec![],
-                retained_snapshots: vec![],
-                reusable_slots: vec![],
-                slot_generation_watermarks: vec![(4, 2), (8, 1)],
-                complete: true,
-                synchronization_uncertain: false,
-            }),
-            Err(ProjectionError::InvalidSnapshot)
-        );
+        for watermarks in [vec![(4, 2), (8, 1)], vec![(8, 1)]] {
+            assert_eq!(
+                p.reconcile(&PoolSnapshot {
+                    pool: pool(),
+                    through_sequence: 5,
+                    active_slots: vec![slot(8, 1)],
+                    mappings: vec![],
+                    retained_snapshots: vec![],
+                    reusable_slots: vec![],
+                    slot_generation_watermarks: watermarks,
+                    complete: true,
+                    synchronization_uncertain: false,
+                }),
+                Err(ProjectionError::InvalidSnapshot)
+            );
+        }
     }
 
     #[test]
