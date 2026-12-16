@@ -98,6 +98,7 @@ A snapshot contains:
 - each mapped physical slot's current lifetime generation;
 - current snapshot identities and their retained slot lifetimes, or an equivalent complete reference-owner representation;
 - current slot state sufficient to distinguish acquired, mapped, pending-safe, and reusable;
+- persistent per-physical-slot-index generation high-watermarks, including indices with no currently allocated slot; these survive slot release/recycling until the pool generation is destroyed;
 - whether any GPU submission/synchronization state is uncertain;
 - a completeness marker and snapshot schema version.
 
@@ -221,3 +222,8 @@ The prototype also models mapping/unmapping, COW, snapshot-held slot lifetimes, 
 The resulting projection preserves multiple physical replicas of one logical block and rejects a physical slot claimed by conflicting logical identities. Multiple logical page aliases or snapshot versions that resolve to the same content identity and physical slot lifetime canonicalize to one replica pair; aliases that resolve to different content identities for that same physical lifetime are rejected. The tests cover both cases. It returns a detached set of `(LogicalBlockId, ReplicaLocation::TensorFoldVulkan)` pairs; it does not mutate the CoRE directory, issue APP eviction requests, or control TensorFold. The new location variant preserves every composite identity field and carries the explicitly bound CoRE arena generation for existing event fencing.
 
 GitHub Actions host validation is the only evidence for this prototype. It does not validate a live adapter, TensorFold observer behavior, Vulkan synchronization safety, MSI hardware, Android/Mali, model behavior or performance, and it must not be interpreted as upstream API acceptance.
+
+
+### 12.1 Snapshot generation watermarks
+
+The projection snapshot schema now carries `slot_generation_watermarks`: one nonzero, unique high-watermark per physical slot index, including indices that are currently absent from the active, mapped, retained, and reusable slot sets. This is required because a slot index can leave every live-state collection after release while its prior lifetime generation must still remain fenced against stale snapshot repair. A complete snapshot must preserve these counters for the entire pool generation; resetting them is not permitted. Every represented live/reusable lifetime must agree exactly with its index watermark. The SGF projection rejects duplicate/zero watermarks and rejects a later-watermarked snapshot that lowers a previously observed counter even when that index is absent from the snapshot's live slot collections. This remains a host-side consumer contract: TensorFold must implement and test the authoritative persistence of these watermarks before Stage B can be connected to a live observer.
