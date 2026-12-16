@@ -186,3 +186,14 @@ Issue [#99](https://github.com/robertosantosx2/sgf-rs/issues/99) was closed afte
 ### Validation boundary
 
 All SGF adapter code in this checkpoint is host-side and metadata-only. The Strata CPU ColdStore suite and llm.asm PR #17 CI are separate engine tests, not SGF integration tests. The Strata adaptive DMA run is compile-only while in progress; no MSI/GPU execution, KV tensor parity, runtime transport or throughput result is claimed.
+
+
+### Follow-up adapter slices — 2026-12-16
+
+- [PR #122 — Strata checkpoint observer model](https://github.com/robertosantosx2/sgf-rs/pull/122) merged as `0f682e37c1b6d1beef6c7660e541f656af7993c6`. Full CI passed in [run #49782152538](https://github.com/robertosantosx2/sgf-rs/actions/runs/49782152538): formatting, MSI script syntax, Clippy, workspace tests, rustdoc and release build.
+- [PR #123 — llm.asm page-major K/V layout model](https://github.com/robertosantosx2/sgf-rs/pull/123) merged as `349bbeef256c28da2a38e49ceb9b1f763c162db0`. Full CI passed in [run #49782369956](https://github.com/robertosantosx2/sgf-rs/actions/runs/49782369956), including formatting, Clippy, workspace tests, rustdoc and release build.
+- The Strata checkpoint model and llm.asm page-major calculator remain metadata/arithmetic-only. They do not expose physical allocations, native pointers, or executor hooks.
+- LEONES [PR #433](https://github.com/robertosantosx2/LEONES/pull/433) merged as `d32daf0f7e91c9b4e3a7112ae41ecc357dfb3600`; its pinned Strata CUDA 13.0 / SM86 compile-only run [#49779077102](https://github.com/robertosantosx2/LEONES/actions/runs/49779077102) passed.
+- Strata PR #13 merged into `integration/upstream-main-20261216` as `924b98e873c6383f533fc5836782589eb81c36a7`; the CPU-only ColdStore regressions passed in LEONES run [#49750469925](https://github.com/robertosantosx2/LEONES/actions/runs/49750469925).
+- Strata adaptive-DMA PRs #11/#12 remain open and draft on the older PR #9675 base. That base is hundreds of commits behind the refreshed integration branch; do not merge them into the refreshed branch without a source-level port/rebase. The successful compile gate is not a GPU parity/runtime result.
+- llm.asm PR #17 merged as `46627668c98b9acc14203a707a878f5f1a42fb46`; its exact-head CI [#49779417797](https://github.com/robertosantosx2/llm.asm/actions/runs/49779417797) passed, including the OVMF retry cleanup regression.
