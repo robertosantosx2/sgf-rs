@@ -6,7 +6,7 @@
 
 ## Delivered
 
-- Seven-crate Cargo workspace: core, field, store, recall, cache, bench and CLI.
+- Eight-crate Cargo workspace: core, field, store, recall, cache, bench, CLI and engine-observer.
 - Rust 1.96.1 toolchain pin; declared MSRV 1.91.
 - No third-party Rust dependencies; `unsafe` forbidden at workspace and crate level.
 - Validated session IDs and non-empty half-open token ranges.
@@ -127,3 +127,34 @@ LEONES main was inspected at `919d578fce4b629c79ef8716ed154c10cfacf89e` and the 
 **Scope correction:** vLLM and Mooncake are not integration targets. Each engine remains the owner of its native KV storage; SGF supplies policy and coordination only. Cross-engine KV tensor reuse is disabled.
 
 **Evidence boundary:** these dossiers are source-verified designs only. No engine repository was modified, no adapter/hook/FFI was implemented, and no model, GPU, MSI, TTFT or native runtime validation was run. The compatibility manifest and canonical digest are implemented, and PRs #103–#104 now compose CoRE events with the unified APP residency projection. The next code gate is an observer-only adapter for one engine at a time; start with LLM.asm's native page/radix lifecycle, without allocation or tensor movement, before considering any operational hook.
+
+
+## Execution checkpoint — 2026-12-16
+
+### Integrated on main
+
+- [PR #111 — read-only TensorFold pool projection model](https://github.com/robertosantosx2/sgf-rs/pull/111), squash-merged as `80189b7`. The initial formatting failure was limited to excess blank lines at the end of `tensorfold_projection.rs`; after correction, the complete CI workflow passed in [run #49746976390](https://github.com/robertosantosx2/sgf-rs/actions/runs/49746976390).
+- [PR #112 — LLM.asm observer-only adapter contract](https://github.com/robertosantosx2/sgf-rs/pull/112), squash-merged as `e944db0`. The candidate scheduler ABI remains upstream and unmerged.
+- [PR #113 — safe LLM.asm observer codec and replay](https://github.com/robertosantosx2/sgf-rs/pull/113), squash-merged as `37a9a8e`; full formatting, MSI-script syntax, Clippy, workspace tests, rustdoc and release build passed in [run #49747318866](https://github.com/robertosantosx2/sgf-rs/actions/runs/49747318866).
+
+### New observer crate
+
+The workspace now includes `sgf-engine-observer`. It provides a dependency-free 68-byte v1 little-endian event codec and deterministic offline replay with generation/sequence fencing and exact work correlation. It consumes copied metadata only; it has no FFI, scheduler hook, queue, transport, allocator operation, KV pointer, or tensor access.
+
+### TensorFold projection boundary
+
+`sgf-cache::tensorfold_projection` now models a read-only pool observer stream, including pool and slot generations, logical page mappings, COW, retained snapshots, reuse, and authoritative snapshot reconciliation. It is a host-side projection model, not a live TensorFold Vulkan adapter. It does not instrument TensorFold, observe real allocations, move tensors, or prove runtime performance.
+
+### Current open work
+
+- [PR #114 — bounded non-blocking observer telemetry queue](https://github.com/robertosantosx2/sgf-rs/pull/114) is a standalone standard-library queue primitive stacked on the observer codec. It is not a native runtime producer or transport; CI is pending.
+- LLM.asm O2 remains blocked on the upstream scheduler ABI proposal [PR #14](https://github.com/robertosantosx2/llm.asm/pull/14). Until the ABI is merged or pinned, no executor hook is safe to implement.
+- TensorFold still requires upstream agreement on read-only lifecycle instrumentation and a real Vulkan validation path.
+- Strata remains at source-verified adapter design; no native hook or KV adapter is implemented.
+- No real model, GPU, MSI, TTFT, prefill/decode, memory-transfer, or quality experiment has been run for these integrations.
+
+### Evidence boundary
+
+The current merged work advances offline contracts, codecs, replay and projection semantics. It does not demonstrate physical KV residency control, distributed CoRE, real APP-driven eviction, native cache restoration, numerical attention equivalence, or measurable inference improvement. Each engine remains the sole owner of its allocator, tensors, synchronization and physical reclamation.
+
+Issue [#99](https://github.com/robertosantosx2/sgf-rs/issues/99) was closed after confirming field-level rustdoc on the exported simulator configuration and result fields. Workspace-wide `missing_docs` enforcement remains a separate audit.
