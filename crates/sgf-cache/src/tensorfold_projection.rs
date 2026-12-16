@@ -376,13 +376,9 @@ impl PoolProjection {
             if slot.pool != self.pool || slot.slot_generation == 0 {
                 return Err(ProjectionError::InvalidSnapshot);
             }
-            if highest_slot_generation
-                .get(&slot.slot_index)
-                .is_some_and(|generation| *generation != slot.slot_generation)
-            {
+            if highest_slot_generation.get(&slot.slot_index) != Some(&slot.slot_generation) {
                 return Err(ProjectionError::InvalidSnapshot);
             }
-            highest_slot_generation.insert(slot.slot_index, slot.slot_generation);
             acquired.insert(slot);
             Ok(())
         };
@@ -790,6 +786,27 @@ mod tests {
                 Err(ProjectionError::InvalidSnapshot)
             );
         }
+    }
+
+    #[test]
+    fn snapshot_requires_a_watermark_for_every_represented_slot() {
+        let mut p = PoolProjection::new(pool()).unwrap();
+        let snapshot = PoolSnapshot {
+            pool: pool(),
+            through_sequence: 1,
+            active_slots: vec![slot(4, 2)],
+            mappings: vec![],
+            retained_snapshots: vec![],
+            reusable_slots: vec![],
+            slot_generation_watermarks: vec![],
+            complete: true,
+            synchronization_uncertain: false,
+        };
+        assert_eq!(
+            p.reconcile(&snapshot),
+            Err(ProjectionError::InvalidSnapshot)
+        );
+        assert_eq!(p.last_sequence(), 0);
     }
 
     #[test]
@@ -1321,7 +1338,7 @@ mod tests {
             mappings: vec![],
             retained_snapshots: vec![],
             reusable_slots: vec![],
-            slot_generation_watermarks: vec![],
+            slot_generation_watermarks: vec![(4, 1)],
             complete: true,
             synchronization_uncertain: false,
         };
@@ -1343,7 +1360,7 @@ mod tests {
             mappings: vec![],
             retained_snapshots: vec![],
             reusable_slots: vec![(slot(4, 2), ReuseKind::PoolCapacityReusable)],
-            slot_generation_watermarks: vec![],
+            slot_generation_watermarks: vec![(4, 1)],
             complete: true,
             synchronization_uncertain: false,
         };
@@ -1457,7 +1474,7 @@ mod tests {
             mappings: vec![(page(0), slot(1, 2))],
             retained_snapshots: vec![],
             reusable_slots: vec![],
-            slot_generation_watermarks: vec![],
+            slot_generation_watermarks: vec![(1, 2), (2, 1)],
             complete: true,
             synchronization_uncertain: false,
         };
@@ -1631,7 +1648,7 @@ mod tests {
             mappings: vec![],
             retained_snapshots: vec![],
             reusable_slots: vec![],
-            slot_generation_watermarks: vec![],
+            slot_generation_watermarks: vec![(4, 2)],
             complete: true,
             synchronization_uncertain: false,
         };
