@@ -5,7 +5,7 @@
 //! foreign functions. It validates and translates copied work metadata only;
 //! a native executor bridge remains a separate integration step.
 
-use sgf_engine_observer::{EventKind, EventRecord, WorkKind, NO_SLOT};
+use sgf_engine_observer::{EventKind, EventRecord, NO_SLOT, WorkKind};
 
 /// llm.asm scheduler revision whose public work-row layout is mirrored here.
 ///
@@ -90,7 +90,10 @@ impl SchedulerWork {
             2 => WorkKind::Decode,
             other => return Err(AdapterError::UnknownWorkKind(other)),
         };
-        if !matches!(event_kind, EventKind::WorkPlanned | EventKind::WorkCompleted) {
+        if !matches!(
+            event_kind,
+            EventKind::WorkPlanned | EventKind::WorkCompleted
+        ) {
             return Err(AdapterError::NotWorkEvent);
         }
         Ok(EventRecord {
@@ -128,7 +131,8 @@ impl SchedulerWork {
             token_count: record.token_count,
             slot_version: record.slot_version,
         };
-        row.validate().map_err(|_| AdapterError::InvalidObserverWork)?;
+        row.validate()
+            .map_err(|_| AdapterError::InvalidObserverWork)?;
         Ok(row)
     }
 }
@@ -182,7 +186,11 @@ mod tests {
     #[test]
     fn rejects_invalid_rows_and_non_work_events() {
         assert_eq!(
-            SchedulerWork { slot: NO_SLOT, ..row() }.validate(),
+            SchedulerWork {
+                slot: NO_SLOT,
+                ..row()
+            }
+            .validate(),
             Err(AdapterError::MissingSlot)
         );
         assert_eq!(
@@ -190,11 +198,19 @@ mod tests {
             Err(AdapterError::UnknownWorkKind(3))
         );
         assert_eq!(
-            SchedulerWork { token_count: 0, ..row() }.validate(),
+            SchedulerWork {
+                token_count: 0,
+                ..row()
+            }
+            .validate(),
             Err(AdapterError::EmptyWork)
         );
         assert_eq!(
-            SchedulerWork { slot_version: 0, ..row() }.validate(),
+            SchedulerWork {
+                slot_version: 0,
+                ..row()
+            }
+            .validate(),
             Err(AdapterError::ZeroSlotVersion)
         );
         assert_eq!(
