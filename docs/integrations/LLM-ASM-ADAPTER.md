@@ -6,7 +6,7 @@
 
 ## 1. Source evidence and scope
 
-The upstream LLM.asm scheduler source inspected is `alesha-pro/llm.asm` main commit `80a76a9ee98e80dba5aaa426b2b756d37f1a7ec5`. LEONES records an earlier integration PR #112 at commit `46228fcf8f64b2086ac08c90ff467e8ea2b49fcd`; that PR is closed. The user's fork `robertosantosx2/llm.asm` is a fork of the upstream repository, but its current `main` tree is not a substitute for inspecting the upstream scheduler source. Future work must pin the exact target fork branch/commit before writing NASM integration code.
+The paged scheduler was imported into `robertosantosx2/llm.asm` main by [PR #14](https://github.com/robertosantosx2/llm.asm/pull/14), squash commit `3522596a2c73af16fede0ddc2e085dd97a8d3b07`. SGF-RS pins that exact ABI revision in `SCHEDULER_REVISION`. Fork PR #15 records the Qwen3 executor integration gap, PR #16 specifies the page-major K/V layout proposal, and PR #17 adds the OVMF retry cleanup regression. The scheduler ABI is now present in the fork; the remaining blocker is connecting it safely to the existing transformer K/V path.
 
 Relevant files:
 
@@ -92,13 +92,14 @@ Any event transport must include ABI version, arena generation, request sequence
 
 ## 8. Integration stages
 
-- **L0 — pin target:** identify exact upstream/fork commit and ABI version.
-- **L1 — offline replay:** consume scheduler traces and compare APP/CoRE decisions without touching the runtime.
-- **L2 — observer-only native hook:** emit prompt, page, slot, pin and generation events.
-- **L3 — APP advisory mode:** rank only engine-confirmed inactive radix candidates.
-- **L4 — opt-in native eviction:** request `sb_evict` through the scheduler owner after all lifetime tests pass.
+- **L0 — pin target:** complete; the fork scheduler ABI is pinned to PR #14 merge `3522596a`.
+- **L1 — offline work-row adapter:** complete for plan/complete metadata; SGF-RS validates the 24-byte `work` ABI and round-trips it through the safe observer codec.
+- **L1b — page-major K/V layout arithmetic:** complete as a host-side checked calculator for separate K/V planes using `[page][layer][kv_head][token_in_page][head_dim]`.
+- **L2 — native executor/observer hook:** not implemented. The transformer still uses its existing contiguous K/V path.
+- **L3 — APP advisory mode:** not integrated; scheduler pins, references and radix reachability remain authoritative.
+- **L4 — native eviction:** not implemented; SGF cannot call `sb_evict` or mutate the scheduler arena.
 
-No stage has been implemented or run. LEONES CPU inference/context and AVX-VNNI results are not SGF cache integration evidence.
+These host-side slices do not establish native runtime integration or numerical equivalence. LEONES CPU inference/context and AVX-VNNI results are not SGF cache integration evidence.
 
 ## 9. Target-fork readiness: scheduler ABI is now present in the fork main
 
