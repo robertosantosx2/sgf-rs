@@ -430,9 +430,9 @@ impl PoolProjection {
         // generation. Otherwise a delayed/stale snapshot could resurrect an ABA
         // identity even when its sequence watermark is newer.
         for (slot_index, observed_generation) in &self.highest_slot_generation {
-            if highest_slot_generation
+            if !highest_slot_generation
                 .get(slot_index)
-                .is_some_and(|snapshot_generation| snapshot_generation < observed_generation)
+                .is_some_and(|snapshot_generation| snapshot_generation >= observed_generation)
             {
                 return Err(ProjectionError::InvalidSnapshot);
             }
