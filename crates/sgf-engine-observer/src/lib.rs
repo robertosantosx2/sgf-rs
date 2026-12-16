@@ -5,6 +5,8 @@ pub const ABI_VERSION: u16 = 1;
 pub const RECORD_SIZE: usize = 68;
 pub const NO_SLOT: u32 = u32::MAX;
 
+pub mod queue;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u16)]
 pub enum EventKind {
