@@ -1,6 +1,6 @@
 # TensorFold adapter dossier
 
-**Status:** source-verified integration design; no TensorFold code or SGF runtime adapter is implemented.  
+**Status:** source-verified design plus a host-only read-only Vulkan pool projection in SGF-RS; no live TensorFold observer or Vulkan bridge.  
 **Runtime:** [ashhart/TensorFold](https://github.com/ashhart/TensorFold).  
 **LEONES context:** [TensorFold subproject record](https://github.com/robertosantosx2/LEONES/blob/main/docs/subprojects/TensorFold/README.md).
 
