@@ -270,7 +270,7 @@ pub struct PagedKvLayout {
 }
 
 /// Byte ranges for one physical page in the independent K and V planes.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PagePlaneRanges {
     pub key: std::ops::Range<u64>,
     pub value: std::ops::Range<u64>,
