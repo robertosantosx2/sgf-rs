@@ -1,6 +1,6 @@
 # SGF-RS implementation status
 
-**As of:** 2026-12-15  
+**As of:** 2026-12-16  
 **Repository:** `robertosantosx2/sgf-rs` · branch `main`  
 **Workspace:** repository root
 
@@ -139,7 +139,7 @@ LEONES main was inspected at `919d578fce4b629c79ef8716ed154c10cfacf89e` and the 
 
 ### New observer crate
 
-The workspace now includes `sgf-engine-observer`. It provides a dependency-free 68-byte v1 little-endian event codec and deterministic offline replay with generation/sequence fencing and exact work correlation. It consumes copied metadata only; it has no FFI, scheduler hook, queue, transport, allocator operation, KV pointer, or tensor access.
+The workspace now includes `sgf-engine-observer`. It provides a dependency-free 68-byte v1 little-endian event codec, deterministic offline replay with generation/sequence fencing and exact work correlation, and a bounded standard-library telemetry queue. The queue uses `try_send`, never waits for consumer capacity, and counts full/disconnected drops. These are offline primitives only: there is no FFI, scheduler hook, runtime transport, allocator operation, KV pointer, or tensor access.
 
 ### TensorFold projection boundary
 
@@ -147,7 +147,7 @@ The workspace now includes `sgf-engine-observer`. It provides a dependency-free 
 
 ### Current open work
 
-- [PR #114 — bounded non-blocking observer telemetry queue](https://github.com/robertosantosx2/sgf-rs/pull/114) is a standalone standard-library queue primitive stacked on the observer codec. It is not a native runtime producer or transport; CI is pending.
+- [PR #114 — bounded non-blocking observer telemetry queue](https://github.com/robertosantosx2/sgf-rs/pull/114), squash-merged as `8223f83`; the full CI workflow passed in [run #49747971865](https://github.com/robertosantosx2/sgf-rs/actions/runs/49747971865) and [run #49747980752](https://github.com/robertosantosx2/sgf-rs/actions/runs/49747980752). The queue is a standalone offline primitive, not a native runtime producer or process transport.
 - LLM.asm O2 remains blocked on the upstream scheduler ABI proposal [PR #14](https://github.com/robertosantosx2/llm.asm/pull/14). Until the ABI is merged or pinned, no executor hook is safe to implement.
 - TensorFold still requires upstream agreement on read-only lifecycle instrumentation and a real Vulkan validation path.
 - Strata remains at source-verified adapter design; no native hook or KV adapter is implemented.
