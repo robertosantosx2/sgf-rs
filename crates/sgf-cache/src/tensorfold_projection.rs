@@ -358,7 +358,9 @@ impl PoolProjection {
         let mut highest_slot_generation: BTreeMap<u32, u64> = BTreeMap::new();
         for (slot_index, generation) in &snapshot.slot_generation_watermarks {
             if *generation == 0
-                || highest_slot_generation.insert(*slot_index, *generation).is_some()
+                || highest_slot_generation
+                    .insert(*slot_index, *generation)
+                    .is_some()
             {
                 return Err(ProjectionError::InvalidSnapshot);
             }
@@ -741,7 +743,7 @@ mod tests {
                 mappings: vec![],
                 retained_snapshots: vec![],
                 reusable_slots: vec![],
-            slot_generation_watermarks: vec![],
+                slot_generation_watermarks: vec![],
                 complete: true,
                 synchronization_uncertain: false,
             }),
