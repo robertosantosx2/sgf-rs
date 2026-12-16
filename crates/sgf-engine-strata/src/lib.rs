@@ -8,6 +8,9 @@
 pub const STRATA_SOURCE_REVISION: &str =
     "51c71e19b53e8628e2c54809a497d2d75525a7c5";
 
+const MAX_STAGES: u32 = 64;
+const MAX_LAYERS: usize = 4096;
+
 /// A copied description of one layer's native conversation-KV allocation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LayerKvObservation {
@@ -75,11 +78,14 @@ impl CheckpointStageObservation {
         if self.unchanged_tokens > self.captured_tokens {
             return Err(AdapterError::InvalidPrefixExtent);
         }
-        if self.stage_count == 0 || self.stage_index >= self.stage_count {
+        if self.stage_count == 0 || self.stage_count > MAX_STAGES || self.stage_index >= self.stage_count {
             return Err(AdapterError::InvalidStage);
         }
         if self.layers.is_empty() {
             return Err(AdapterError::NoKvLayers);
+        }
+        if self.layers.len() > MAX_LAYERS {
+            return Err(AdapterError::TooManyLayers);
         }
         for (i, layer) in self.layers.iter().enumerate() {
             if layer.cells == 0
@@ -121,7 +127,7 @@ pub struct AppCheckpointCandidate {
     pub captured_tokens: u64,
     pub unchanged_tokens: u64,
     pub stage_count: u32,
-    pub layer_count: u32,
+    pub layer_count: usize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -135,6 +141,7 @@ pub enum AdapterError {
     NoKvLayers,
     DuplicateLayer(u32),
     InvalidLayerGeometry(u32),
+    TooManyLayers,
 }
 
 impl CheckpointGroup {
@@ -201,7 +208,7 @@ impl CheckpointGroup {
             captured_tokens: first.captured_tokens,
             unchanged_tokens: first.unchanged_tokens,
             stage_count: first.stage_count,
-            layer_count: self.stages.iter().map(|stage| stage.layers.len() as u32).sum(),
+            layer_count: self.stages.iter().map(|stage| stage.layers.len()).sum(),
         })
     }
 
