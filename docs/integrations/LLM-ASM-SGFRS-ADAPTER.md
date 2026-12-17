@@ -16,8 +16,9 @@ The scheduler has since gained additive structured-KV primitives:
 - [PR #22](https://github.com/robertosantosx2/llm.asm/pull/22) adds paired physical K/V pools, page references, lifetime generations and full-page paired COW.
 - [PR #23](https://github.com/robertosantosx2/llm.asm/pull/23) adds logical slot maps, exclusive page reservation, prefix clone, truncate/release and a committed-length visibility fence.
 - [PR #24](https://github.com/robertosantosx2/llm.asm/pull/24) adds all-layer token transactions: begin, per-layer K/V staging, staged-token spans, commit-after-all-layers and abort without advancing committed length.
+- [PR #25](https://github.com/robertosantosx2/llm.asm/pull/25) introduces a request-aware transformer KV ops table for K/V writes and attention, plus opaque owner, slot and version fields in the transformer context. The contiguous backend remains the only registered implementation.
 
-The latest upstream main checkpoint is `1070c2fb909c328261e52871170ef306c3dc3d86`. GitHub CI passed the complete native scheduler suite, including fragmented slot maps, K/V COW isolation, all-layer transaction visibility, incomplete-commit rejection, abort/retry, and the Qwen3-0.6B QEMU generation and GRUB ISO smoke checks. These changes remain a standalone structured-KV storage owner; the Qwen3 executor is still using the contiguous cache.
+The latest upstream main checkpoint is `ddeb8e1c98ad7b84e81e65512a5d534deec82a37`. GitHub CI passed the complete native scheduler suite, both FAST_Q8 and legacy transformer assembly builds, Qwen3-0.6B generation and the GRUB ISO boot smoke. The transformer ops boundary still dispatches only to contiguous storage; no paged backend or executor connection is live.
 
 ## Implemented in SGF-RS
 
@@ -35,7 +36,7 @@ It maps scheduler kinds `SB_PREFILL=1` and `SB_DECODE=2` to SGF observer `WorkKi
 
 ## Structured-KV boundary and non-claims
 
-The physical-pool, logical-slot and all-layer token-transaction owners now exist in NASM, but they are not yet connected to the transformer or executor. The SGF crate must continue to treat page IDs, generations, offsets and pointers as runtime-owned opaque data. The Rust adapter does not mirror NASM page descriptors, expose page pointers, own K/V pools or infer durable identity from a physical page ID. Page borrows are synchronous; future observer events should carry copied metadata only.
+The physical-pool, logical-slot and all-layer token-transaction owners now exist in NASM. The transformer now has an ops-table boundary, but only the contiguous implementation is registered; the paged storage owner is not yet connected to it or to the executor. The SGF crate must continue to treat page IDs, generations, offsets and pointers as runtime-owned opaque data. The Rust adapter does not mirror NASM page descriptors, expose page pointers, own K/V pools or infer durable identity from a physical page ID. Page borrows are synchronous; future observer events should carry copied metadata only.
 
 The current SGF `SchedulerWork` mirror remains the 24-byte planning/completion metadata row. PRs #22 and #23 do not change that row and do not create an FFI requirement.
 
