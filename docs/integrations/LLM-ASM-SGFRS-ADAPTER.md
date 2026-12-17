@@ -15,8 +15,9 @@ The scheduler has since gained additive structured-KV primitives:
 - [PR #20](https://github.com/robertosantosx2/llm.asm/pull/20) adds a bounded read-only page-span resolver using caller-supplied logical-page maps and lifetime generations.
 - [PR #22](https://github.com/robertosantosx2/llm.asm/pull/22) adds paired physical K/V pools, page references, lifetime generations and full-page paired COW.
 - [PR #23](https://github.com/robertosantosx2/llm.asm/pull/23) adds logical slot maps, exclusive page reservation, prefix clone, truncate/release and a committed-length visibility fence.
+- [PR #24](https://github.com/robertosantosx2/llm.asm/pull/24) adds all-layer token transactions: begin, per-layer K/V staging, staged-token spans, commit-after-all-layers and abort without advancing committed length.
 
-The latest upstream main checkpoint is `24682eabc51e0e796b8a555edb9c6a76b59ff352`. GitHub CI passed the complete native scheduler suite, including fragmented slot maps and K/V COW isolation, plus the Qwen3-0.6B QEMU generation and GRUB ISO smoke checks. These changes remain an independent structured-KV owner; the Qwen3 executor is still using the contiguous cache.
+The latest upstream main checkpoint is `1070c2fb909c328261e52871170ef306c3dc3d86`. GitHub CI passed the complete native scheduler suite, including fragmented slot maps, K/V COW isolation, all-layer transaction visibility, incomplete-commit rejection, abort/retry, and the Qwen3-0.6B QEMU generation and GRUB ISO smoke checks. These changes remain a standalone structured-KV storage owner; the Qwen3 executor is still using the contiguous cache.
 
 ## Implemented in SGF-RS
 
@@ -34,7 +35,7 @@ It maps scheduler kinds `SB_PREFILL=1` and `SB_DECODE=2` to SGF observer `WorkKi
 
 ## Structured-KV boundary and non-claims
 
-The physical-pool and logical-slot owners now exist in NASM, but they are not yet a token-transaction protocol or transformer backend. The SGF crate must continue to treat page IDs, generations, offsets and pointers as runtime-owned opaque data. The Rust adapter does not mirror NASM page descriptors, expose page pointers, own K/V pools or infer durable identity from a physical page ID. Page borrows are synchronous; future observer events should carry copied metadata only.
+The physical-pool, logical-slot and all-layer token-transaction owners now exist in NASM, but they are not yet connected to the transformer or executor. The SGF crate must continue to treat page IDs, generations, offsets and pointers as runtime-owned opaque data. The Rust adapter does not mirror NASM page descriptors, expose page pointers, own K/V pools or infer durable identity from a physical page ID. Page borrows are synchronous; future observer events should carry copied metadata only.
 
 The current SGF `SchedulerWork` mirror remains the 24-byte planning/completion metadata row. PRs #22 and #23 do not change that row and do not create an FFI requirement.
 
