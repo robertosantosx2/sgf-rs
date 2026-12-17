@@ -8,13 +8,15 @@ The scheduler subsystem was integrated into `robertosantosx2/llm.asm` by PR [#14
 
 The imported scheduler provides a fixed-pool opaque-record KV arena, prefix sharing/COW, bounded radix-prefix retention, continuous prefill/decode planning, version-fenced completion and speculative verification. PR #14 deliberately leaves it isolated: no existing inference path is wired to it.
 
-The scheduler has since gained additive structured-layout primitives:
+The scheduler has since gained additive structured-KV primitives:
 
 - [PR #18](https://github.com/robertosantosx2/llm.asm/pull/18) adds checked page-major geometry and coordinate-to-byte-offset arithmetic.
 - [PR #19](https://github.com/robertosantosx2/llm.asm/pull/19) selects the normative `[physical_page][layer][kv_head][token_in_page][head_dim]` layout, with separate K and V pools.
 - [PR #20](https://github.com/robertosantosx2/llm.asm/pull/20) adds a bounded read-only page-span resolver using caller-supplied logical-page maps and lifetime generations.
+- [PR #22](https://github.com/robertosantosx2/llm.asm/pull/22) adds paired physical K/V pools, page references, lifetime generations and full-page paired COW.
+- [PR #23](https://github.com/robertosantosx2/llm.asm/pull/23) adds logical slot maps, exclusive page reservation, prefix clone, truncate/release and a committed-length visibility fence.
 
-The latest upstream main commit at this checkpoint is `90928a052b82bd27a5b08a2435e1b6d6f1008ae4`; its GitHub CI all-phases build and Qwen3-0.6B QEMU smoke checks passed. These primitives do not allocate structured K/V pools, attach them to scheduler ownership/COW, or connect transformer attention.
+The latest upstream main checkpoint is `24682eabc51e0e796b8a555edb9c6a76b59ff352`. GitHub CI passed the complete native scheduler suite, including fragmented slot maps and K/V COW isolation, plus the Qwen3-0.6B QEMU generation and GRUB ISO smoke checks. These changes remain an independent structured-KV owner; the Qwen3 executor is still using the contiguous cache.
 
 ## Implemented in SGF-RS
 
@@ -32,9 +34,9 @@ It maps scheduler kinds `SB_PREFILL=1` and `SB_DECODE=2` to SGF observer `WorkKi
 
 ## Structured-KV boundary and non-claims
 
-The structured layout and span helpers are NASM-side primitives only. The SGF crate must continue to treat their page IDs, generations, offsets and pointers as opaque runtime data supplied by a future executor owner. The Rust adapter does not mirror NASM page descriptors, expose page pointers, own K/V pools or infer a durable identity from a physical page ID. The page-span borrow is synchronous and read-only; any future observer event should carry copied metadata only.
+The physical-pool and logical-slot owners now exist in NASM, but they are not yet a token-transaction protocol or transformer backend. The SGF crate must continue to treat page IDs, generations, offsets and pointers as runtime-owned opaque data. The Rust adapter does not mirror NASM page descriptors, expose page pointers, own K/V pools or infer durable identity from a physical page ID. Page borrows are synchronous; future observer events should carry copied metadata only.
 
-The current SGF `SchedulerWork` mirror remains the 24-byte planning/completion metadata row. The new KV geometry/span helpers do not change that row and do not create an FFI requirement.
+The current SGF `SchedulerWork` mirror remains the 24-byte planning/completion metadata row. PRs #22 and #23 do not change that row and do not create an FFI requirement.
 
 ## Deliberate safety boundary
 
@@ -44,10 +46,10 @@ The scheduler's `work.version` is the slot version and is carried into SGF's `sl
 
 ## Next native integration gates
 
-1. Implement the structured page-pool owner in NASM: paired K/V allocation, logical page maps, page generations, refcounts/COW, and transactional token staging/commit. Keep the opaque-record ABI unchanged.
-2. Add the request-aware transformer backend boundary, preserving the contiguous backend as the default and oracle.
+1. Add an all-layer token transaction: begin at the committed position, stage each layer's K and V, expose only the current layer's staged token to causal attention, then commit the length only when every layer succeeds. Abort must leave the committed length unchanged.
+2. Add the request-aware transformer KV backend boundary, preserving the contiguous backend as the default and differential oracle.
 3. Connect single-slot paged attention and prove token/logit parity before introducing scheduler batching.
-4. Add an executor-owned producer at the actual plan/completion call sites. Copy each work row before any mutation can invalidate it.
+4. Connect scheduler planning/completion to the executor; copy work rows before any mutation can invalidate them.
 5. Emit planned/completed events only after successful scheduler transitions; preserve single-owner semantics and observer pointer isolation.
 6. Define request-key assignment and arena-generation lifecycle at the executor boundary; do not derive identity from slot number alone.
 7. Exercise the bridge against the native scheduler library and QEMU/runtime path, including stale slot versions, slot reuse, cancellation, queue saturation and dropped-event accounting.
