@@ -1,6 +1,6 @@
 # llm.asm scheduler adapter boundary
 
-**Status:** ABI-mapped, source-verified, offline adapter crate; runtime paged-KV single-slot path is being added upstream, while SGF scheduler event production remains unimplemented.
+**Status:** ABI-mapped, source-verified, offline adapter crate; the opt-in single-slot paged-KV runtime is integrated upstream, while SGF scheduler event production remains unimplemented.
 
 ## Upstream anchor
 
@@ -19,9 +19,9 @@ The scheduler has since gained additive structured-KV primitives:
 - [PR #25](https://github.com/robertosantosx2/llm.asm/pull/25) introduces a request-aware transformer KV ops table for K/V writes and attention, plus opaque owner, slot and version fields in the transformer context.
 - [PR #26](https://github.com/robertosantosx2/llm.asm/pull/26) brackets every forward pass with begin/commit/abort hooks and propagates backend failures to `run_tokens`.
 - [PR #27](https://github.com/robertosantosx2/llm.asm/pull/27) adds the paged transformer ops table and page-wise causal attention with one global softmax; its synthetic native test crosses a page boundary with fragmented physical page IDs.
-- [PR #28](https://github.com/robertosantosx2/llm.asm/pull/28) is open and adds an opt-in `--paged-kv` single-slot Linux path, pool lifecycle, chat reset handling and real-model parity tests. It is not yet merged at this checkpoint.
+- [PR #28](https://github.com/robertosantosx2/llm.asm/pull/28) is merged as `9fca0b8ee9477bb9465e679ec8c1293b03464b3f`; it adds an opt-in `--paged-kv` single-slot Linux path, paired pool lifecycle, chat reset handling and real-model parity tests.
 
-The latest upstream `main` checkpoint is `31db6a3e3399475464dcbdc79bbc5254cd3be935` (PR #27 merged). PR #27's CI passed all native scheduler/backend regressions and Qwen3-0.6B QEMU smoke. PR #28's preceding CI run also passed `make all`, `make check-all`, the legacy transformer assembly build, 20-token Qwen3-0.6B contiguous/paged prefill-logit parity (max absolute and relative difference both zero), paged decode and chat reset. A follow-up run is validating the final stack-alignment adjustment.
+The latest upstream `main` checkpoint is `9fca0b8ee9477bb9465e679ec8c1293b03464b3f` (PR #28 merged). Its final CI run passed `make all`, `make check-all`, the legacy transformer assembly build, the native scheduler suite, Qwen3-0.6B contiguous/paged prefill-logit parity over a 20-token prefix crossing a page boundary (max absolute and relative difference both zero), paged decode, chat reset and the QEMU/GRUB smoke. MSI-local and performance validation remain pending.
 
 ## Implemented in SGF-RS
 
@@ -51,7 +51,7 @@ The scheduler's `work.version` is the slot version and is carried into SGF's `sl
 
 ## Next native integration gates
 
-1. Complete PR #28's final CI run and validate the opt-in single-slot path on the MSI before making hardware/performance claims. Keep the contiguous backend as the oracle.
+1. Validate the merged opt-in single-slot path on the MSI before making local hardware/performance claims. Keep the contiguous backend as the oracle.
 2. Add a request/slot lifecycle owner to `run_tokens` that can admit, plan and complete scheduler work without bypassing the version fence. The current single-slot path directly begins/stages/commits tokens; it does not yet consume `sb_plan` rows.
 3. Add an executor-owned SGF producer at the actual successful scheduler plan/completion transitions. Copy work rows before mutation and emit events only after the operation they describe succeeds.
 4. Preserve the single-owner rule: observer records carry copied metadata only, never arena, slot, KV or token-buffer pointers.
@@ -59,4 +59,4 @@ The scheduler's `work.version` is the slot version and is carried into SGF's `sl
 6. Prove multi-slot interleaving, fairness, cancellation, stale-version rejection, slot reuse and no cross-request KV contamination.
 7. Exercise the bridge against native scheduler and QEMU/runtime paths, including queue saturation and dropped-event accounting.
 
-The native SGF producer remains pending. Upstream now has an opt-in single-slot paged inference path under PR #28, but `run_tokens` still does not obtain work from `sb_plan` or report completions through `sb_complete`; the multi-request scheduler and observer bridge are separate future work. The Rust crate remains a pointer-free metadata adapter. Passing SGF-RS unit tests proves the copied ABI mapping and replay contract, not live scheduler-event production or multi-slot performance.
+The native SGF producer remains pending. Upstream now has an integrated opt-in single-slot paged inference path, but `run_tokens` still does not obtain work from `sb_plan` or report completions through `sb_complete`; the multi-request scheduler and observer bridge are separate future work. The Rust crate remains a pointer-free metadata adapter. Passing SGF-RS unit tests proves the copied ABI mapping and replay contract, not live scheduler-event production or multi-slot performance.
