@@ -389,8 +389,9 @@ mod tests {
     #[test]
     fn preserves_distinct_full_width_logical_block_identities() {
         let mut trace = synthetic_transfer_trace();
-        let RuntimeEvent::PromptObserved { session_id, blocks, .. } =
-            trace.events[2].event.clone()
+        let RuntimeEvent::PromptObserved {
+            session_id, blocks, ..
+        } = trace.events[2].event.clone()
         else {
             unreachable!()
         };
