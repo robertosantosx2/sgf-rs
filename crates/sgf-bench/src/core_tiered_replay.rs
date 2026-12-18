@@ -292,4 +292,125 @@ mod tests {
             Err(CoreTieredReplayError::Core(_))
         ));
     }
+    #[test]
+    fn promotes_peer_copy_when_same_prefix_moves_to_another_instance() {
+        let mut trace = synthetic_transfer_trace();
+        let RuntimeEvent::PromptObserved {
+            session_id,
+            blocks,
+            ..
+        } = trace.events[2].event.clone()
+        else {
+            unreachable!()
+        };
+        for event in trace.events.iter_mut().skip(3) {
+            event.sequence += 1;
+        }
+        trace.events.insert(
+            3,
+            sgf_cache::EventEnvelope::new(
+                4,
+                9,
+                RuntimeEvent::PromptObserved {
+                    session_id,
+                    request_sequence: 2,
+                    blocks,
+                },
+            ),
+        );
+        let metrics = replay_core_with_tiered(&CoreTieredReplayInput {
+            events: trace.events,
+            placements: vec![
+                placement("session-1", 1, 0),
+                placement("session-1", 2, 1),
+            ],
+            config: config(),
+        })
+        .unwrap();
+
+        assert_eq!(metrics.lru.requests, 2);
+        assert_eq!(metrics.app.requests, 2);
+        assert!(metrics.lru.peer_hits > 0);
+        assert!(metrics.app.peer_hits > 0);
+        assert!(metrics.app.peer_promotions > 0);
+    }
+
+    #[test]
+    fn promotes_host_copy_after_local_capacity_pressure() {
+        let mut trace = synthetic_transfer_trace();
+        let RuntimeEvent::PromptObserved {
+            session_id,
+            blocks,
+            ..
+        } = trace.events[2].event.clone()
+        else {
+            unreachable!()
+        };
+        let second_block = sgf_cache::LogicalBlockId {
+            namespace: blocks[0].namespace,
+            prefix_digest: sgf_cache::Digest([3; 32]),
+        };
+        trace.events[2].event = RuntimeEvent::PromptObserved {
+            session_id: session_id.clone(),
+            request_sequence: 1,
+            blocks: vec![blocks[0], second_block],
+        };
+        for event in trace.events.iter_mut().skip(3) {
+            event.sequence += 1;
+        }
+        trace.events.insert(
+            3,
+            sgf_cache::EventEnvelope::new(
+                4,
+                9,
+                RuntimeEvent::PromptObserved {
+                    session_id,
+                    request_sequence: 2,
+                    blocks: vec![blocks[0]],
+                },
+            ),
+        );
+        let metrics = replay_core_with_tiered(&CoreTieredReplayInput {
+            events: trace.events,
+            placements: vec![
+                placement("session-1", 1, 0),
+                placement("session-1", 2, 0),
+            ],
+            config: TieredConfig {
+                local_capacity_blocks: 1,
+                host_capacity_blocks: 8,
+                peer_cost: 3,
+                host_cost: 8,
+                recompute_cost: 20,
+            },
+        })
+        .unwrap();
+
+        assert!(metrics.lru.host_hits > 0);
+        assert!(metrics.app.host_hits > 0);
+        assert!(metrics.app.host_promotions > 0);
+        assert_eq!(metrics.mapped_logical_blocks, 2);
+    }
+
+    #[test]
+    fn runtime_shutdown_fails_closed_while_transfer_and_pin_are_live() {
+        let mut trace = synthetic_transfer_trace();
+        trace.events.truncate(6);
+        trace.events.push(sgf_cache::EventEnvelope::new(
+            7,
+            9,
+            RuntimeEvent::RuntimeStopped,
+        ));
+        assert!(matches!(
+            replay_core_with_tiered(&CoreTieredReplayInput {
+                events: trace.events,
+                placements: vec![placement("session-1", 1, 0)],
+                config: config(),
+            }),
+            Err(CoreTieredReplayError::Core(
+                EventReplayError::RuntimeBusy
+            ))
+        ));
+    }
+
 }
