@@ -147,7 +147,7 @@ pub fn replay_core_with_tiered(
                         request_sequence: *request_sequence,
                     }
                 })?;
-                Some((key, session_id, *request_sequence, blocks, *placement))
+                Some((key, session_id, *request_sequence, blocks, placement.clone()))
             }
             _ => None,
         };
