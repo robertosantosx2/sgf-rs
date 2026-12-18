@@ -1,12 +1,23 @@
 # SGF-RS implementation status
 
-**As of:** 2026-12-16  
+**As of:** 2026-12-18  
 **Repository:** `robertosantosx2/sgf-rs` · branch `main`  
 **Workspace:** repository root
 
+## Current mainline snapshot — 2026-12-18
+
+- **main:** `39220e9a9be31078671adc05b2db7bf31e67cd55`.
+- **Latest verified CI:** PR #151 full workflow [run #50369247897](https://github.com/robertosantosx2/sgf-rs/actions/runs/50369247897) and PR #152 [run #50369138671](https://github.com/robertosantosx2/sgf-rs/actions/runs/50369138671) passed; post-merge main run [#50369422646](https://github.com/robertosantosx2/sgf-rs/actions/runs/50369422646) was in progress when this checkpoint was prepared.
+- **Workspace:** ten crates: core, field, store, recall, cache, bench, CLI, engine-observer, engine-llm-asm and engine-strata.
+- **Merged integration checkpoint:** PRs #136, #144, #147, #149, #150, #151 and #152.
+- **Open work:** issue [#139](https://github.com/robertosantosx2/sgf-rs/issues/139) (FreeInference metadata importer) and issue [#140](https://github.com/robertosantosx2/sgf-rs/issues/140) (native LLM.asm producer, gated on MSI validation).
+- **Current boundary:** CoRE+tiered replay is a deterministic host-side simulator. Engine adapters remain metadata/observer models; no native SGF producer, physical KV eviction, hardware performance or TTFT result is claimed.
+
+The sections below retain historical implementation notes and prior checkpoints. Where they conflict with this snapshot or the dated 2026-12-18 unified checkpoint at the end of this file, the later checkpoint is authoritative.
+
 ## Delivered
 
-- Eight-crate Cargo workspace: core, field, store, recall, cache, bench, CLI and engine-observer.
+- Ten-crate Cargo workspace: core, field, store, recall, cache, bench, CLI, engine-observer, engine-llm-asm and engine-strata.
 - Rust 1.96.1 toolchain pin; declared MSRV 1.91.
 - No third-party Rust dependencies; `unsafe` forbidden at workspace and crate level.
 - Validated session IDs and non-empty half-open token ranges.
@@ -224,7 +235,7 @@ This checkpoint supersedes the older 2026-12-16 integration narrative above wher
 
 ## Unified roadmap checkpoint — 2026-12-18 (evening)
 
-**Mainline at checkpoint:** 54772d7acc3e8642efacb3ce79cd15b57eb6c1f0.
+**Mainline at checkpoint:** 8733b2bbb80090674d3987d893577222d5795351 (documentation checkpoint; see the current mainline snapshot at the top).
 
 ### Work merged since the prior checkpoint
 
