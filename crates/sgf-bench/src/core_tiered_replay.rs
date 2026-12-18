@@ -459,10 +459,7 @@ mod tests {
 
         let metrics = replay_core_with_tiered(&CoreTieredReplayInput {
             events: trace.events,
-            placements: vec![
-                placement("session-1", 1, 0),
-                placement("session-1", 2, 0),
-            ],
+            placements: vec![placement("session-1", 1, 0), placement("session-1", 2, 0)],
             config: config(),
         })
         .unwrap();
@@ -508,5 +505,4 @@ mod tests {
         assert_eq!(metrics.lru.requests, 1);
         assert_eq!(metrics.app.requests, 1);
     }
-
 }
