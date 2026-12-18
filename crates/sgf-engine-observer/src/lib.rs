@@ -1,25 +1,45 @@
 //! Safe offline codec and deterministic replay for engine-observer telemetry.
+//!
+//! The fixed-width record is a little-endian, pointer-free observation format. It does not
+//! transfer ownership of scheduler or KV resources and does not provide a transport.
 use std::collections::BTreeSet;
 
+/// Version encoded in bytes `0..2` of every observer record.
 pub const ABI_VERSION: u16 = 1;
+/// Exact encoded record length in bytes. Decoding rejects both shorter and longer slices.
 pub const RECORD_SIZE: usize = 68;
+/// Sentinel indicating that an event is not associated with a scheduler slot.
 pub const NO_SLOT: u32 = u32::MAX;
 
 pub mod queue;
 
+/// Stable numeric event tags stored in the record's `event_kind` field (little-endian `u16`).
+///
+/// Values are part of ABI version 1 and must not be reassigned.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u16)]
 pub enum EventKind {
+    /// A new arena generation became active.
     ArenaCreated = 1,
+    /// The active arena was destroyed and pending work was discarded.
     ArenaDestroyed = 2,
+    /// A request was admitted by the engine.
     RequestAdmitted = 3,
+    /// The engine matched a request prefix against existing cache state.
     PrefixMatched = 4,
+    /// The engine published a reusable prefix.
     PrefixPublished = 5,
+    /// Scheduler work was planned; the exact work identity becomes pending.
     WorkPlanned = 6,
+    /// Previously planned scheduler work completed with the same identity.
     WorkCompleted = 7,
+    /// A slot mutation invalidated pending work associated with that slot.
     SlotMutated = 8,
+    /// A slot was released and its pending work was invalidated.
     SlotReleased = 9,
+    /// The observer reported a cache eviction; this is telemetry, not an eviction command.
     CacheEvictionObserved = 10,
+    /// The observer sampled the arena's available page capacity.
     ArenaCapacityObserved = 11,
 }
 
@@ -44,11 +64,18 @@ impl TryFrom<u16> for EventKind {
     }
 }
 
+/// Scheduler operation category encoded in the record's final work-kind field.
+///
+/// Non-work events must use [`WorkKind::None`]. Work-planned and work-completed events must
+/// identify either prefill or decode work.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 #[repr(u16)]
 pub enum WorkKind {
+    /// The event does not describe scheduler work.
     None = 0,
+    /// Prompt-prefill work.
     Prefill = 1,
+    /// Autoregressive decode work.
     Decode = 2,
 }
 
@@ -65,22 +92,45 @@ impl TryFrom<u16> for WorkKind {
     }
 }
 
+/// One decoded observer record, represented independently of its byte encoding.
+///
+/// All integer fields use little-endian encoding. Byte offsets are: ABI version `0..2`,
+/// record size `2..4`, event kind `4..6`, flags `6..8`, arena generation `8..16`,
+/// event sequence `16..24`, request key `24..32`, slot `32..36`, slot version `36..44`,
+/// position `44..48`, token count `48..52`, result `52..60`, free pages `60..64`,
+/// work kind `64..66`, and reserved bits `66..68`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EventRecord {
+    /// Event tag. Determines the interpretation of the other fields.
     pub event_kind: EventKind,
+    /// Work category; required for work events and [`WorkKind::None`] otherwise.
     pub work_kind: WorkKind,
+    /// Monotonically increasing arena/process generation; zero is not valid at replay.
     pub arena_generation: u64,
+    /// Strictly increasing event sequence within the arena generation.
     pub event_sequence: u64,
+    /// Opaque request correlation key chosen by the observing engine; not a slot identifier.
     pub request_key: u64,
+    /// Scheduler slot index, or [`NO_SLOT`] when no slot applies.
     pub slot: u32,
+    /// Scheduler slot version observed for this event; zero is allowed for non-work events.
     pub slot_version: u64,
+    /// Token position associated with the work or observation.
     pub position: u32,
+    /// Number of tokens associated with the work; must be non-zero for work events.
     pub token_count: u32,
+    /// Signed engine result/status value. Its domain is defined by the producer for each event.
     pub result: i64,
+    /// Free-page count, or `u32::MAX` when the producer has no capacity sample.
     pub free_pages: u32,
 }
 
 impl EventRecord {
+    /// Encodes this record into its fixed 68-byte ABI-v1 little-endian representation.
+    ///
+    /// Reserved/flags fields are always written as zero. The caller must supply a semantically
+    /// valid record; structural validation is performed by [`Self::decode`].
+    #[must_use]
     pub fn encode(self) -> [u8; RECORD_SIZE] {
         let mut bytes = [0_u8; RECORD_SIZE];
         let mut offset = 0;
@@ -103,6 +153,12 @@ impl EventRecord {
         bytes
     }
 
+    /// Decodes and structurally validates one fixed-width ABI record.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DecodeError`] for an incorrect length or header, unknown enum values,
+    /// non-zero flags/reserved bits, or an invalid relationship between event and work kind.
     pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
         if bytes.len() != RECORD_SIZE {
             return Err(DecodeError::WrongSize {
@@ -164,27 +220,45 @@ impl EventRecord {
     }
 }
 
+/// Structural failures returned while decoding an observer record.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DecodeError {
+    /// Input slice length differs from [`RECORD_SIZE`].
     WrongSize { expected: usize, actual: usize },
+    /// Header ABI version is not supported by this decoder.
     UnsupportedVersion(u16),
+    /// Encoded record-size field does not equal [`RECORD_SIZE`].
     WrongRecordSize(usize),
+    /// Event tag is not defined by this ABI version.
     UnknownEventKind(u16),
+    /// Work-kind tag is not defined by this ABI version.
     UnknownWorkKind(u16),
+    /// Reserved flags field at bytes `6..8` is non-zero.
     NonZeroFlags(u16),
+    /// Reserved field at bytes `66..68` is non-zero.
     NonZeroReserved(u16),
+    /// A work event uses [`WorkKind::None`].
     MissingWorkKind,
+    /// A non-work event specifies a work category.
     UnexpectedWorkKind(WorkKind),
 }
 
+/// Lifecycle or work-correlation failures returned by [`ReplayState::apply`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ReplayError {
+    /// An arena-created event arrived while another generation is active.
     ArenaAlreadyActive,
+    /// A non-creation event arrived without an active arena.
     ArenaNotActive,
+    /// Event generation differs from the active generation.
     StaleGeneration { expected: u64, actual: u64 },
+    /// A newly created generation is not greater than the last generation.
     GenerationDidNotAdvance { previous: u64, next: u64 },
+    /// Event sequence is not strictly greater than the previous accepted sequence.
     NonMonotonicSequence { previous: u64, next: u64 },
+    /// Work event has a sentinel slot, zero slot version, zero token count, or no work kind.
     InvalidWorkIdentity,
+    /// A work-completed event does not match a pending work identity exactly.
     UnmatchedCompletion,
 }
 
@@ -197,31 +271,55 @@ struct WorkIdentity {
     kind: WorkKind,
 }
 
+/// Deterministic in-memory validator for arena generations, event order and work pairing.
+///
+/// This state is an offline observer model; it does not schedule work or control an engine.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ReplayState {
     active_generation: Option<u64>,
     last_generation: Option<u64>,
     last_sequence: Option<u64>,
     pending_work: BTreeSet<WorkIdentity>,
+    /// Number of records successfully accepted by [`Self::apply`].
     pub records_seen: u64,
+    /// Number of accepted work-planned events.
     pub work_planned: u64,
+    /// Number of accepted completions matched to pending work.
     pub work_completed: u64,
+    /// Number of records explicitly rejected through [`Self::reject`].
     pub dropped_or_rejected: u64,
 }
 
 impl ReplayState {
+    /// Returns the active arena generation, or `None` when no arena is active.
+    #[must_use]
     pub fn active_generation(&self) -> Option<u64> {
         self.active_generation
     }
 
+    /// Returns the number of planned work identities awaiting completion.
+    #[must_use]
     pub fn pending_work(&self) -> usize {
         self.pending_work.len()
     }
 
+    /// Increments the saturating counter for a record dropped/rejected by an outer queue/adapter.
+    ///
+    /// This does not change arena state, sequence tracking, or accepted-record counters.
     pub fn reject(&mut self) {
         self.dropped_or_rejected = self.dropped_or_rejected.saturating_add(1);
     }
 
+    /// Validates and applies one decoded event to the replay state.
+    ///
+    /// Accepted event sequences must be strictly increasing within a generation. Arena creation
+    /// must advance the generation; work completion must match slot, version, position, count and
+    /// work kind of a pending plan. Slot mutation/release invalidates pending work for that slot.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplayError`] when the arena lifecycle, generation, sequence, or work identity
+    /// is invalid. A rejected record does not increment `records_seen` or advance the sequence.
     pub fn apply(&mut self, record: EventRecord) -> Result<(), ReplayError> {
         if record.event_kind == EventKind::ArenaCreated {
             if self.active_generation.is_some() {
