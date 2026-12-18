@@ -274,10 +274,7 @@ mod tests {
             Err(CoreTieredReplayError::DuplicatePlacement { .. })
         ));
         let mut events = trace.events;
-        events.retain(|event| !matches!(
-            &event.event,
-            RuntimeEvent::PromptObserved { .. }
-        ));
+        events.retain(|event| !matches!(&event.event, RuntimeEvent::PromptObserved { .. }));
         assert!(matches!(
             replay_core_with_tiered(&CoreTieredReplayInput {
                 events,
