@@ -10,7 +10,7 @@
 - `sgf-bench::tiered`: local HBM, peer HBM and host residency with abstract costs; `access_agentic` uses APP for local and host victim selection while `access` preserves an LRU baseline.
 - `sgf-bench::traces`: deterministic synthetic agentic traces, single-pool LRU/coordinated replay, and paired three-tier LRU/APP replay.
 
-APP and the three-tier cache are now composed in one deterministic replay path. The CoRE `ResidencyDirectory` and transfer transaction primitives now have a separate event-level replay harness in `sgf_bench::core_replay`. That harness validates startup, session, pin, transfer and eviction ordering against the in-memory directory model. It is not yet composed with the three-tier cache: no shared directory, physical transfer, concurrency or distributed control plane is integrated into the tiered policy replay.
+APP and the three-tier cache are composed in a paired synthetic replay path. A second composition, `sgf_bench::core_tiered_replay`, replays one ordered CoRE event stream and explicit prompt-placement records through CoRE lifecycle validation and paired LRU/APP tier simulations. This remains a deterministic host-side model: no shared physical directory, physical transfer, concurrency or distributed control plane is integrated into the tiered policy replay.
 
 ## Run the deterministic checks
 
@@ -95,7 +95,7 @@ let result = compare_lru_and_app_tiered(
 assert_eq!(result.lru.requests, result.app.requests);
 ```
 
-The function returns per-tier counters and final local/host occupancy for both policies. It accumulates the trace's think-time values into the monotonic clock used by APP. Output-token lengths are retained as workload metadata only; they do not simulate decode latency.
+The function returns per-tier counters and final local/host occupancy for both policies. It accumulates the trace's think-time values into the monotonic clock used by APP. Output-token lengths are retained as workload metadata only; they do not simulate decode latency. For event-level CoRE composition, `core_tiered_replay::replay_core_with_tiered` requires explicit placement metadata for each `PromptObserved` key (session ID + request sequence), since the CoRE event schema intentionally does not carry the serving instance or wall-clock time. It assigns deterministic, injective `u64` surrogates to the full 256-bit `LogicalBlockId` values only within one replay call; these surrogates are not durable or production cache identities.
 
 ## APP victim arbitration
 
@@ -108,7 +108,7 @@ The function returns per-tier counters and final local/host occupancy for both p
 ## What these simulators do not prove
 
 - No real Codex, OpenHands, SWE-agent or CATraces trace has been imported or replayed.
-- APP is integrated with the tiered simulator for synthetic policy replay. A separate deterministic CoRE event replay harness now validates session, pin, transfer and eviction ordering against the in-memory directory; it is not yet composed with the tiered policy simulator.
+- APP is integrated with the tiered simulator for synthetic policy replay. The `core_tiered_replay` composition now validates CoRE event ordering and drives paired LRU/APP simulations from the same prompt placements. It remains host-side synthetic replay only.
 - No actual KV tensors, model adapters, RoPE, GQA/MQA layout or GPU operations are present.
 - No transfer overlap, network topology, directory RPC, concurrency, bytes-per-block or measured serving latency is modeled.
 - No TTFT, throughput, memory-byte or model-quality claim can be derived from these block counters or abstract costs.
