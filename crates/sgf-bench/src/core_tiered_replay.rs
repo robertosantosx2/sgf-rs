@@ -387,6 +387,40 @@ mod tests {
     }
 
     #[test]
+    fn preserves_distinct_full_width_logical_block_identities() {
+        let mut trace = synthetic_transfer_trace();
+        let RuntimeEvent::PromptObserved {
+            session_id,
+            blocks,
+            ..
+        } = trace.events[2].event.clone()
+        else {
+            unreachable!()
+        };
+        let distinct = sgf_cache::LogicalBlockId {
+            namespace: sgf_cache::NamespaceDigest(sgf_cache::Digest([0xff; 32])),
+            prefix_digest: sgf_cache::Digest([0x00; 32]),
+        };
+        assert_ne!(blocks[0], distinct);
+        trace.events[2].event = RuntimeEvent::PromptObserved {
+            session_id,
+            request_sequence: 1,
+            blocks: vec![blocks[0], distinct],
+        };
+
+        let metrics = replay_core_with_tiered(&CoreTieredReplayInput {
+            events: trace.events,
+            placements: vec![placement("session-1", 1, 0)],
+            config: config(),
+        })
+        .unwrap();
+
+        assert_eq!(metrics.mapped_logical_blocks, 2);
+        assert_eq!(metrics.lru.requests, 1);
+        assert_eq!(metrics.app.requests, 1);
+    }
+
+    #[test]
     fn runtime_shutdown_fails_closed_while_transfer_and_pin_are_live() {
         let mut trace = synthetic_transfer_trace();
         trace.events.truncate(6);
