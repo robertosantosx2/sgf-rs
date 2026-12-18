@@ -438,4 +438,71 @@ mod tests {
             Err(CoreTieredReplayError::Core(EventReplayError::RuntimeBusy))
         ));
     }
+
+    #[test]
+    fn replays_multiple_ordered_prompts_for_one_session() {
+        let mut trace = synthetic_transfer_trace();
+        let mut second_prompt = trace.events[2].clone();
+        second_prompt.sequence = 4;
+        if let RuntimeEvent::PromptObserved {
+            request_sequence, ..
+        } = &mut second_prompt.event
+        {
+            *request_sequence = 2;
+        } else {
+            unreachable!();
+        }
+        for event in trace.events.iter_mut().skip(3) {
+            event.sequence += 1;
+        }
+        trace.events.insert(3, second_prompt);
+
+        let metrics = replay_core_with_tiered(&CoreTieredReplayInput {
+            events: trace.events,
+            placements: vec![placement("session-1", 1, 0), placement("session-1", 2, 0)],
+            config: config(),
+        })
+        .unwrap();
+
+        assert_eq!(metrics.core.prompts, 2);
+        assert_eq!(metrics.lru.requests, 2);
+        assert_eq!(metrics.app.requests, 2);
+        assert_eq!(metrics.lru.local_hits, 1);
+        assert_eq!(metrics.app.local_hits, 1);
+    }
+
+    #[test]
+    fn preserves_many_distinct_full_width_logical_identities() {
+        let mut trace = synthetic_transfer_trace();
+        let RuntimeEvent::PromptObserved {
+            session_id, blocks, ..
+        } = trace.events[2].event.clone()
+        else {
+            unreachable!()
+        };
+
+        let mut identities = vec![blocks[0]];
+        for value in 10_u8..=138 {
+            identities.push(sgf_cache::LogicalBlockId {
+                namespace: sgf_cache::NamespaceDigest(sgf_cache::Digest([value; 32])),
+                prefix_digest: sgf_cache::Digest([value.wrapping_add(1); 32]),
+            });
+        }
+        trace.events[2].event = RuntimeEvent::PromptObserved {
+            session_id,
+            request_sequence: 1,
+            blocks: identities.clone(),
+        };
+
+        let metrics = replay_core_with_tiered(&CoreTieredReplayInput {
+            events: trace.events,
+            placements: vec![placement("session-1", 1, 0)],
+            config: config(),
+        })
+        .unwrap();
+
+        assert_eq!(metrics.mapped_logical_blocks, identities.len());
+        assert_eq!(metrics.lru.requests, 1);
+        assert_eq!(metrics.app.requests, 1);
+    }
 }
