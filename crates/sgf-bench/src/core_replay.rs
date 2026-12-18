@@ -345,5 +345,4 @@ mod tests {
         assert_eq!(processor.metrics().active_transfers, 1);
         assert_eq!(processor.metrics().active_pins, 0);
     }
-
 }
