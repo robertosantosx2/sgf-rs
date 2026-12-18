@@ -284,4 +284,66 @@ mod tests {
         );
         assert_eq!(processor.metrics().transfers_started, 0);
     }
+    #[test]
+    fn failed_transfer_commit_does_not_advance_replay_cursor_or_commit_metrics() {
+        let trace = synthetic_transfer_trace();
+        let mut processor = RuntimeEventProcessor::new();
+        for event in trace.events.iter().take(6) {
+            processor.apply(event).unwrap();
+        }
+
+        let generation = trace.events[0].arena_generation;
+        let error = processor.apply(&EventEnvelope::new(
+            7,
+            generation,
+            RuntimeEvent::TransferCommitted {
+                transfer_id: 1,
+                observed_generation: generation + 1,
+            },
+        ));
+
+        assert_eq!(error, Err(EventReplayError::TransferRejected));
+        assert_eq!(processor.last_sequence(), 6);
+        assert_eq!(processor.metrics().transfers_started, 1);
+        assert_eq!(processor.metrics().transfers_committed, 0);
+        assert_eq!(processor.metrics().active_transfers, 1);
+    }
+
+    #[test]
+    fn source_pin_must_remain_held_until_destination_commit() {
+        let trace = synthetic_transfer_trace();
+        let mut processor = RuntimeEventProcessor::new();
+        for event in trace.events.iter().take(6) {
+            processor.apply(event).unwrap();
+        }
+
+        let RuntimeEvent::PinReleased { block, location } = trace.events[7].event.clone() else {
+            unreachable!()
+        };
+        let generation = trace.events[0].arena_generation;
+        processor
+            .apply(&EventEnvelope::new(
+                7,
+                generation,
+                RuntimeEvent::PinReleased { block, location },
+            ))
+            .unwrap();
+
+        assert_eq!(
+            processor.apply(&EventEnvelope::new(
+                8,
+                generation,
+                RuntimeEvent::TransferCommitted {
+                    transfer_id: 1,
+                    observed_generation: generation,
+                },
+            )),
+            Err(EventReplayError::TransferRejected)
+        );
+        assert_eq!(processor.last_sequence(), 7);
+        assert_eq!(processor.metrics().transfers_committed, 0);
+        assert_eq!(processor.metrics().active_transfers, 1);
+        assert_eq!(processor.metrics().active_pins, 0);
+    }
+
 }
