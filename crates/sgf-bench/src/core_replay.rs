@@ -284,6 +284,7 @@ mod tests {
         );
         assert_eq!(processor.metrics().transfers_started, 0);
     }
+
     #[test]
     fn failed_transfer_commit_does_not_advance_replay_cursor_or_commit_metrics() {
         let trace = synthetic_transfer_trace();
