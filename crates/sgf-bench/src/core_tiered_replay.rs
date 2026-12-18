@@ -6,9 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sgf_cache::{
-    EventReplayError, EventReplayMetrics, RuntimeEvent, RuntimeEventProcessor,
-};
+use sgf_cache::{EventReplayError, EventReplayMetrics, RuntimeEvent, RuntimeEventProcessor};
 
 use crate::tiered::{TieredCache, TieredConfig, TieredMetrics};
 
@@ -147,7 +145,13 @@ pub fn replay_core_with_tiered(
                         request_sequence: *request_sequence,
                     }
                 })?;
-                Some((key, session_id, *request_sequence, blocks, placement.clone()))
+                Some((
+                    key,
+                    session_id,
+                    *request_sequence,
+                    blocks,
+                    placement.clone(),
+                ))
             }
             _ => None,
         };
@@ -295,11 +299,8 @@ mod tests {
     #[test]
     fn promotes_peer_copy_when_same_prefix_moves_to_another_instance() {
         let mut trace = synthetic_transfer_trace();
-        let RuntimeEvent::PromptObserved {
-            session_id,
-            blocks,
-            ..
-        } = trace.events[2].event.clone()
+        let RuntimeEvent::PromptObserved { session_id, blocks, .. } =
+            trace.events[2].event.clone()
         else {
             unreachable!()
         };
@@ -320,10 +321,7 @@ mod tests {
         );
         let metrics = replay_core_with_tiered(&CoreTieredReplayInput {
             events: trace.events,
-            placements: vec![
-                placement("session-1", 1, 0),
-                placement("session-1", 2, 1),
-            ],
+            placements: vec![placement("session-1", 1, 0), placement("session-1", 2, 1)],
             config: config(),
         })
         .unwrap();
@@ -372,10 +370,7 @@ mod tests {
         );
         let metrics = replay_core_with_tiered(&CoreTieredReplayInput {
             events: trace.events,
-            placements: vec![
-                placement("session-1", 1, 0),
-                placement("session-1", 2, 0),
-            ],
+            placements: vec![placement("session-1", 1, 0), placement("session-1", 2, 0)],
             config: TieredConfig {
                 local_capacity_blocks: 1,
                 host_capacity_blocks: 8,
@@ -407,10 +402,7 @@ mod tests {
                 placements: vec![placement("session-1", 1, 0)],
                 config: config(),
             }),
-            Err(CoreTieredReplayError::Core(
-                EventReplayError::RuntimeBusy
-            ))
+            Err(CoreTieredReplayError::Core(EventReplayError::RuntimeBusy))
         ));
     }
-
 }
