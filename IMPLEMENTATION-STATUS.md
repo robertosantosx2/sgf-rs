@@ -221,3 +221,35 @@ All SGF adapter code in this checkpoint is host-side and metadata-only. The Stra
 - Engine gates after LLM.asm: request/slot lifecycle and native producer; Strata observer-only producer after a stable engine-owned hook; TensorFold only after maintainer agreement on an engine-owned observer API. Engines retain physical allocation, tensor, synchronization and reclamation ownership.
 
 This checkpoint supersedes the older 2026-12-16 integration narrative above where it described the LLM.asm single-slot paged runtime as not yet integrated. It does not upgrade any metadata-only adapter into a live native integration.
+
+## Unified roadmap checkpoint — 2026-12-18 (evening)
+
+**Mainline at checkpoint:** 54772d7acc3e8642efacb3ce79cd15b57eb6c1f0.
+
+### Work merged since the prior checkpoint
+
+- [PR #136](https://github.com/robertosantosx2/sgf-rs/pull/136) — CoRE transfer ordering regression tests. Merged; full CI passed. Covers stale-generation transfer commit rejection without cursor/metric advancement and source-pin lifetime through destination commit.
+- [PR #144](https://github.com/robertosantosx2/sgf-rs/pull/144) — complete public rustdoc for the 68-byte little-endian engine-observer ABI and offline replay API. Merged; formatting, MSI script syntax, Clippy, tests, docs and release build all passed. Issue #128 closed.
+- [PR #147](https://github.com/robertosantosx2/sgf-rs/pull/147) — trace-source admissibility and privacy audit. Merged. Selects FreeInference Agentic Trace as the primary metadata-only importer target; no dataset payloads are copied.
+- [PR #149](https://github.com/robertosantosx2/sgf-rs/pull/149) — deterministic CoRE + tiered LRU/APP replay composition. Merged; formatting, MSI script syntax, Clippy, all workspace tests, Rust docs and release build passed. It requires explicit request placement and uses replay-local injective surrogates for full-width logical block IDs. Tests cover paired policy replay, placement validation, host/peer promotion, live-resource shutdown rejection and distinct full-width logical identities.
+- Issue #138 is completed and closed. Older duplicate/superseded PRs #141, #145 and #148 were closed without merge; their final work was consolidated into #149.
+
+### Current implementation boundary
+
+- CoRE lifecycle replay and the tiered policy simulator now compose on the same ordered prompt stream, but remain host-side deterministic models.
+- The composition does not model real tensors, physical transfers, network/directory RPC, concurrent workers, wall-clock serving latency or TTFT.
+- FreeInference is the primary real-trace candidate. The dataset declares CC-BY-4.0, includes 16 weeks / 12,002 sessions / 1,186,582 requests, provides block-prefix hashes and timing, and does not publish prompt/message/tool-result text or raw identifiers. Block IDs are week-local and must remain namespaced by week.
+- No FreeInference importer has yet been implemented. Issue #139 remains open for immutable revision/license pinning, schema/manifest verification, sanitized streaming import, and deterministic fixture tests. Weka and LMCache remain secondary pending field-level privacy/provenance checks.
+- sgf-engine-llm-asm, Strata and TensorFold remain observer/metadata adapters, not live native producers. Issue #140 remains gated on MSI validation of LLM.asm single-slot paged KV path and a stable executor-owned request/slot lifecycle hook.
+
+### Remaining gates, in dependency order
+
+1. **MSI validation of LLM.asm single-slot paged runtime:** compare paged and contiguous inference; multi-turn continuation; reset; cancellation/error recovery; longer context. CI parity for one Qwen3-0.6B page-boundary case is not hardware evidence.
+2. **FreeInference importer (#139):** pin immutable dataset commit and license evidence; stream only session/request timing, token counts, mutation metadata and week-scoped block hashes; exclude prompts, messages, tool payloads and account identifiers; add deterministic parser fixtures.
+3. **Native LLM.asm producer (#140):** after hardware validation, define executor-owned request/slot lifecycle and emit events only after successful native transitions; bounded non-blocking telemetry, generation fencing and queue-drop accounting.
+4. **Strata observer producer:** only after a stable engine-owned hook; no SGF ownership of KV allocation or physical pages.
+5. **TensorFold observer producer:** only after maintainer agreement on an engine-owned observer API.
+6. **Multi-slot serial interleaving and explicit binding/generation mapping:** only after the single-slot path is hardware-validated.
+7. **Parallel workers/concurrency:** separate atomicity and reclamation design after multi-slot serial correctness.
+
+No throughput, TTFT, memory-byte or hardware-performance claim is established by the simulator or the current CI.
