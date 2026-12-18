@@ -150,7 +150,7 @@ pub fn replay_core_with_tiered(
                     session_id,
                     *request_sequence,
                     blocks,
-                    placement.clone(),
+                    (**placement).clone(),
                 ))
             }
             _ => None,
