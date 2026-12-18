@@ -56,11 +56,11 @@ pub struct CoreTieredReplayMetrics {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CoreTieredReplayError {
     /// A PromptObserved event has no explicit placement.
-    MissingPlacement { session_id: String, request_sequence: u64 },
+    MissingPlacement {\n        session_id: String,\n        request_sequence: u64,\n    },
     /// Two placement records describe the same prompt.
-    DuplicatePlacement { session_id: String, request_sequence: u64 },
+    DuplicatePlacement {\n        session_id: String,\n        request_sequence: u64,\n    },
     /// A supplied placement does not correspond to a prompt event.
-    UnusedPlacement { session_id: String, request_sequence: u64 },
+    UnusedPlacement {\n        session_id: String,\n        request_sequence: u64,\n    },
     /// Synthetic replay identity space was exhausted.
     IdentitySpaceExhausted,
     /// Synthetic APP session identity space was exhausted.
