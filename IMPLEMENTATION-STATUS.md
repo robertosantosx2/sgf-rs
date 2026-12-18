@@ -197,3 +197,27 @@ All SGF adapter code in this checkpoint is host-side and metadata-only. The Stra
 - Strata PR #13 merged into `integration/upstream-main-20261216` as `924b98e873c6383f533fc5836782589eb81c36a7`; the CPU-only ColdStore regressions passed in LEONES run [#49750469925](https://github.com/robertosantosx2/LEONES/actions/runs/49750469925).
 - Strata adaptive-DMA PRs #11/#12 remain open and draft on the older PR #9675 base. That base is hundreds of commits behind the refreshed integration branch; do not merge them into the refreshed branch without a source-level port/rebase. The successful compile gate is not a GPU parity/runtime result.
 - llm.asm PR #17 merged as `46627668c98b9acc14203a707a878f5f1a42fb46`; its exact-head CI [#49779417797](https://github.com/robertosantosx2/llm.asm/actions/runs/49779417797) passed, including the OVMF retry cleanup regression.
+
+
+## Roadmap checkpoint — 2026-12-18
+
+**Repository main at checkpoint:** `55f621b994d7ce4ef6848a552bdce4934c00505c`.
+
+### Engine integration delta
+
+- SGF-RS PRs [#129](https://github.com/robertosantosx2/sgf-rs/pull/129), [#130](https://github.com/robertosantosx2/sgf-rs/pull/130), [#131](https://github.com/robertosantosx2/sgf-rs/pull/131), [#132](https://github.com/robertosantosx2/sgf-rs/pull/132), [#134](https://github.com/robertosantosx2/sgf-rs/pull/134) and [#135](https://github.com/robertosantosx2/sgf-rs/pull/135) are merged. They synchronize the safe adapter boundary with upstream structured-KV pools, transactions, transformer ops and the opt-in single-slot paged runtime.
+- Upstream `robertosantosx2/llm.asm` PR [#28](https://github.com/robertosantosx2/llm.asm/pull/28) is merged. Its CI covers the single-slot `--paged-kv` path, paired pool lifecycle, chat reset, Qwen3-0.6B prefill parity for the tested 20-token page-boundary case, paged decode and QEMU/GRUB smoke. This is not MSI-local validation, multi-slot validation or a performance result.
+- `sgf-engine-llm-asm` remains a pointer-free 24-byte work-row mirror plus safe metadata conversion. The 68-byte observer codec, replay and bounded non-blocking queue are offline components. No native SGF producer, runtime transport, FFI, or `sb_plan`/`sb_complete` executor integration is installed.
+- Strata integration remains a host-side checkpoint/stage metadata model; there is no native producer or runtime hook.
+- TensorFold integration remains a host-side read-only pool projection; no upstream live observer or Vulkan bridge exists.
+
+### Active work and immediate gates
+
+- [PR #136](https://github.com/robertosantosx2/sgf-rs/pull/136) adds test-only guards for stale transfer commit and premature source-pin release in CoRE event replay. Its full GitHub Actions validation is required before merge.
+- First native validation gate: run the merged LLM.asm single-slot paged path on the MSI against the contiguous backend, including continuation, reset, cancellation/error recovery and longer context. Do not start multi-slot or parallel workers before this gate.
+- Simulator gate: compose the existing CoRE event replay processor with the tiered LRU/APP replay without lossy conversion of 256-bit logical identities. Any surrogate IDs must be replay-local, collision-free mappings, never production cache keys.
+- Correctness gate: add deterministic event-order/failure permutations covering transfer abort/commit, source pin lifetime, stale generations, replica replacement and last-copy protection.
+- Evidence gate: audit legally redistributable real agent traces and their licenses/privacy constraints before implementing an importer. Synthetic traces and abstract cost units must remain clearly labeled; no TTFT claim follows from them.
+- Engine gates after LLM.asm: request/slot lifecycle and native producer; Strata observer-only producer after a stable engine-owned hook; TensorFold only after maintainer agreement on an engine-owned observer API. Engines retain physical allocation, tensor, synchronization and reclamation ownership.
+
+This checkpoint supersedes the older 2026-12-16 integration narrative above where it described the LLM.asm single-slot paged runtime as not yet integrated. It does not upgrade any metadata-only adapter into a live native integration.
