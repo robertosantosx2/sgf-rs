@@ -337,8 +337,9 @@ mod tests {
     #[test]
     fn promotes_host_copy_after_local_capacity_pressure() {
         let mut trace = synthetic_transfer_trace();
-        let RuntimeEvent::PromptObserved { session_id, blocks, .. } =
-            trace.events[2].event.clone()
+        let RuntimeEvent::PromptObserved {
+            session_id, blocks, ..
+        } = trace.events[2].event.clone()
         else {
             unreachable!()
         };
