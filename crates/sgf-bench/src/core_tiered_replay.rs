@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use sgf_cache::{
-    EventReplayError, EventReplayMetrics, LogicalBlockId, RuntimeEvent, RuntimeEventProcessor,
+    EventReplayError, EventReplayMetrics, RuntimeEvent, RuntimeEventProcessor,
 };
 
 use crate::tiered::{TieredCache, TieredConfig, TieredMetrics};
