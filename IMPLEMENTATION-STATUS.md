@@ -1,20 +1,41 @@
 # SGF-RS implementation status
 
-**As of:** 2026-12-18  
+**Authoritative checkpoint:** 2026-12-20  
 **Repository:** `robertosantosx2/sgf-rs` · branch `main`  
-**Workspace:** repository root
+**Main checkpoint:** `966d58a82addee8b3faa53d328395fb420168494`  
+**Workspace:** ten crates.
 
-## Current mainline snapshot — 2026-12-18
+## Current mainline snapshot — 2026-12-20
 
-- **main:** `39220e9a9be31078671adc05b2db7bf31e67cd55`.
-- **Latest verified CI:** PR #151 full workflow [run #50369247897](https://github.com/robertosantosx2/sgf-rs/actions/runs/50369247897) and PR #152 [run #50369138671](https://github.com/robertosantosx2/sgf-rs/actions/runs/50369138671) passed; post-merge main run [#50369422646](https://github.com/robertosantosx2/sgf-rs/actions/runs/50369422646) was in progress when this checkpoint was prepared.
-- **Workspace:** ten crates: core, field, store, recall, cache, bench, CLI, engine-observer, engine-llm-asm and engine-strata.
-- **Merged integration checkpoint:** PRs #136, #144, #147, #149, #150, #151 and #152.
-- **Open work:** issue [#139](https://github.com/robertosantosx2/sgf-rs/issues/139) (FreeInference metadata importer) and issue [#140](https://github.com/robertosantosx2/sgf-rs/issues/140) (native LLM.asm producer, gated on MSI validation).
-- **Current boundary:** CoRE+tiered replay is a deterministic host-side simulator. Engine adapters remain metadata/observer models; no native SGF producer, physical KV eviction, hardware performance or TTFT result is claimed.
+- **Merged integration PRs:** [#158](https://github.com/robertosantosx2/sgf-rs/pull/158), [#159](https://github.com/robertosantosx2/sgf-rs/pull/159), and [#160](https://github.com/robertosantosx2/sgf-rs/pull/160).
+- **PR #158:** records pending image-copy and pending live-checkpoint-copy state in each Strata checkpoint-stage observation. Any pending stage or layer copy blocks APP candidacy.
+- **PR #159:** keeps pending-copy state stage-local; stages are not required to have identical pending flags. The whole checkpoint group remains ineligible if any stage is pending.
+- **PR #160:** records the cross-repository integration checkpoint and evidence boundaries.
+- **Latest post-merge CI:** SGF-RS run [#50681376582](https://github.com/robertosantosx2/sgf-rs/actions/runs/50681376582) passed on the checkpoint commit.
+- **Open SGF-RS PRs:** none at this checkpoint.
+- **Strata adapter:** metadata-only checkpoint/stage model. It does not read native Strata cache state or release storage.
+- **TensorFold adapter:** host-side read-only projection model. No live Vulkan observer or native bridge exists; upstream coordination remains pending.
+- **llm.asm adapter:** pointer-free metadata/work-row model. llm.asm PR #20 has since merged its bounded page-major KV span resolver, but no SGF native producer or live executor integration exists.
+- **Runtime boundary:** SGF-RS remains a host-side prototype and simulator. It does not extract real model K/V, implement RoPE/frame adaptation, restore causal KV exactly, provide GPU kernels, or demonstrate generation-quality/performance parity.
+- **Validation boundary:** the CI result above is GitHub Actions validation of SGF-RS. It is not MSI, CUDA, Vulkan, native engine, hardware, model-inference, TTFT, or throughput validation.
 
-The sections below retain historical implementation notes and prior checkpoints. Where they conflict with this snapshot or the dated 2026-12-18 unified checkpoint at the end of this file, the later checkpoint is authoritative.
+### Strata checkpoint semantics
 
+The adapter reports checkpoint metadata and conservative eligibility only. In particular:
+- `pending_image_copy`, `pending_live_checkpoint_copy`, and any per-layer `pending_copy` prevent APP candidacy.
+- Pending state belongs to its individual stage; one stage may finish copying before another.
+- A pending copy is not evidence that a resource is reclaimable.
+- No pointer, GPU handle, buffer ownership, or release authority crosses into SGF-RS.
+
+### Next gates
+
+1. Obtain reproducible validation of the current Strata integration PR heads before merging runtime changes.
+2. Keep the Strata checkpoint observer read-only until its owner-thread boundary, stable generation source, and snapshot synchronization are agreed.
+3. For llm.asm, connect the bounded page-major span resolver to an executor-owned paged-KV path only after storage ownership, COW, and contiguous-fallback parity are designed and tested.
+4. For TensorFold, wait for maintainer direction before implementing an observer; do not duplicate allocator/page-table work.
+5. Keep hardware and model validation separate from source-level audits and CI claims.
+
+The sections below are historical implementation notes and prior checkpoints. Where they conflict with this authoritative 2026-12-20 snapshot, this snapshot takes precedence.
 ## Delivered
 
 - Ten-crate Cargo workspace: core, field, store, recall, cache, bench, CLI, engine-observer, engine-llm-asm and engine-strata.
