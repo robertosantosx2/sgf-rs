@@ -163,8 +163,6 @@ impl CheckpointGroup {
                 || stage.pinned != first.pinned
                 || stage.parked != first.parked
                 || stage.stage_count != first.stage_count
-                || stage.pending_image_copy != first.pending_image_copy
-                || stage.pending_live_checkpoint_copy != first.pending_live_checkpoint_copy
                 || stage.loop_key != first.loop_key
             {
                 return Err(AdapterError::InconsistentStageGroup);
@@ -338,6 +336,15 @@ mod tests {
                 .app_candidate()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn pending_copy_state_is_stage_local_but_blocks_the_whole_group() {
+        let mut first = stage(0, 0);
+        first.pending_image_copy = true;
+        let second = stage(1, 8);
+        let group = CheckpointGroup::new(vec![first, second]).unwrap();
+        assert!(group.app_candidate().is_none());
     }
 
     #[test]
