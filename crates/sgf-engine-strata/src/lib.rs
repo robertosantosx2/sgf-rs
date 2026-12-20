@@ -5,7 +5,7 @@
 //! unpinned checkpoint groups as APP advisory candidates.
 
 /// Source revision used to audit the native checkpoint/KV descriptor fields.
-pub const STRATA_SOURCE_REVISION: &str = "51c71e19b53e8628e2c54809a497d2d75525a7c5";
+pub const STRATA_SOURCE_REVISION: &str = "498e83443241ed51e7054ce5c89dcd90406aa10f";
 
 const MAX_STAGES: u32 = 64;
 const MAX_LAYERS: usize = 4096;
@@ -58,6 +58,10 @@ pub struct CheckpointStageObservation {
     pub stage_index: u32,
     /// Number of stages that make up this checkpoint.
     pub stage_count: u32,
+    /// True while the native owner is copying the parked image K/V state.
+    pub pending_image_copy: bool,
+    /// True while the native owner is copying the live checkpoint state.
+    pub pending_live_checkpoint_copy: bool,
     /// Optional loop-execution compatibility key.
     pub loop_key: Option<u64>,
     /// Per-layer K/V metadata copied from the native owner.
@@ -105,7 +109,9 @@ impl CheckpointStageObservation {
 
     /// Whether this stage still has an asynchronous native copy in flight.
     pub fn has_pending_copy(&self) -> bool {
-        self.layers.iter().any(|layer| layer.pending_copy)
+        self.pending_image_copy
+            || self.pending_live_checkpoint_copy
+            || self.layers.iter().any(|layer| layer.pending_copy)
     }
 }
 
@@ -157,6 +163,8 @@ impl CheckpointGroup {
                 || stage.pinned != first.pinned
                 || stage.parked != first.parked
                 || stage.stage_count != first.stage_count
+                || stage.pending_image_copy != first.pending_image_copy
+                || stage.pending_live_checkpoint_copy != first.pending_live_checkpoint_copy
                 || stage.loop_key != first.loop_key
             {
                 return Err(AdapterError::InconsistentStageGroup);
@@ -253,6 +261,8 @@ mod tests {
             parked: true,
             stage_index,
             stage_count: 2,
+            pending_image_copy: false,
+            pending_live_checkpoint_copy: false,
             loop_key: None,
             layers: vec![layer(layer_index)],
         }
@@ -296,6 +306,32 @@ mod tests {
         let mut pending = stage(0, 0);
         pending.stage_count = 1;
         pending.layers[0].pending_copy = true;
+        assert!(
+            CheckpointGroup::new(vec![pending])
+                .unwrap()
+                .app_candidate()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn pending_saved_image_copy_blocks_reclamation_advice() {
+        let mut pending = stage(0, 0);
+        pending.stage_count = 1;
+        pending.pending_image_copy = true;
+        assert!(
+            CheckpointGroup::new(vec![pending])
+                .unwrap()
+                .app_candidate()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn pending_live_checkpoint_copy_blocks_reclamation_advice() {
+        let mut pending = stage(0, 0);
+        pending.stage_count = 1;
+        pending.pending_live_checkpoint_copy = true;
         assert!(
             CheckpointGroup::new(vec![pending])
                 .unwrap()
