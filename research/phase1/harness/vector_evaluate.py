@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import tempfile
@@ -128,12 +129,18 @@ def main() -> None:
     embeddings_by_query = {row["query_id"]: row for row in query_embeddings}
     selected_queries = [query for group in queries_by_session.values() for query in group]
     for query in selected_queries:
-        if query["query_id"] not in embeddings_by_query:
+        embedding = embeddings_by_query.get(query["query_id"])
+        if embedding is None:
             raise ValueError(f"missing query embedding: {query['query_id']}")
+        if embedding["session_id"] != query["session_id"]:
+            raise ValueError(f"query embedding session mismatch: {query['query_id']}")
     for session_id, session_queries in queries_by_session.items():
         for record in records_by_session.get(session_id, []):
-            if record["record_id"] not in embeddings_by_record:
+            embedding = embeddings_by_record.get(record["record_id"])
+            if embedding is None:
                 raise ValueError(f"missing record embedding: {record['record_id']}")
+            if embedding["session_id"] != session_id:
+                raise ValueError(f"record embedding session mismatch: {record['record_id']}")
 
     results = {"exact_embedding_topk": [], "sgf_rs_vector_field": []}
     for session_id, session_queries in sorted(queries_by_session.items()):
@@ -168,6 +175,14 @@ def main() -> None:
         "embedding_dimension": dimension,
         "normalized": normalized,
         "field_slots": args.field_slots,
+        "estimated_merge_count": sum(
+            max(0, len(records_by_session.get(session_id, [])) - args.field_slots)
+            for session_id in queries_by_session
+        ),
+        "record_embedding_sha256": hashlib.sha256(args.record_embeddings.read_bytes()).hexdigest(),
+        "query_embedding_sha256": hashlib.sha256(args.query_embeddings.read_bytes()).hexdigest(),
+        "source_record_count": sum(len(records_by_session.get(session_id, [])) for session_id in queries_by_session),
+        "query_count": len(selected_queries),
         "top_k": args.top_k,
         "arms": {arm: summarize(rows) for arm, rows in results.items()},
         "evidence_boundary": "SGF vector-field approximation against exact dot-product retrieval over the same externally supplied embeddings; not an embedding-model or LLM answer-quality benchmark",
