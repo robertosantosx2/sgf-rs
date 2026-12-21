@@ -42,6 +42,8 @@ The workspace has no third-party Rust dependencies and forbids unsafe code.
 
 ## Evidence boundary
 
+The exact scope of the MSI STRICT validation transcript and its divergence from current main is recorded in [the 2026-12-21 validation checkpoint](docs/STRICT-VALIDATION-CHECKPOINT-2026-12-21.md). Do not attribute that historical PASS to a different commit.
+
 The prototype's centroid attention is exact only in the special case where all keys represented by a well are identical. Heterogeneous-key centroid attention is approximate. The merge weights are independent engineering hypotheses, not paper parameters. Recall is lexical, not semantic; write-gate signals are supplied by the caller and do not constitute a privacy classifier.
 
 Not implemented: model K/V extraction, RoPE frame mapping, GQA/MQA/hybrid-attention adapters, exact causal KV restoration, GPU kernels, model-level long-context benchmarks, native runtime producers/transport, or live engine control. TensorFold's pool projection, llm.asm's scheduler/layout adapter and Strata's checkpoint observer model are host-side metadata contracts only; they do not read or move native KV tensors.
