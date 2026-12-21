@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/robertosantosx2/sgf-rs/research/phase1/schemas/embedding-record.schema.json",
+  "title": "Phase 1 embedding provenance record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "record_id", "session_id", "embedding_model", "embedding_revision", "dimension", "normalized", "vector"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "record_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "embedding_model": {"type": "string", "minLength": 1},
+    "embedding_revision": {"type": "string", "minLength": 1},
+    "dimension": {"type": "integer", "minimum": 1},
+    "normalized": {"type": "boolean"},
+    "vector": {"type": "array", "minItems": 1, "items": {"type": "number"}}
+  }
+}
