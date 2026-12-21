@@ -230,3 +230,56 @@ The LEONES Strata master plan deliberately divides the memory system into indepe
 ### 12.6 Evidence and implementation labels
 
 Use the LEONES protocol to keep the following claims separate: SOURCE-AUDITED, REVIEWED, BUILD-PASSED, UNIT-TESTED, RUNTIME-TESTED, SEMANTICALLY-VALIDATED, BENCHMARKED, QUALITY-MEASURED, CI-VALIDATED and UPSTREAM-ACCEPTED. A paper result, simulator, host model, isolated CUDA test, fork PR, upstream PR and merged runtime change are different evidence classes. Never promote one class into another by wording alone.
+
+
+## 13. Wider LEONES KV, attention and memory research index
+
+The portfolio is not limited to Strata. The LEONES [research project index](https://github.com/robertosantosx2/LEONES/blob/main/docs/research/RESEARCH-PROJECTS-INDEX.md) and [QSA/KV/ternary synergy map](https://github.com/robertosantosx2/LEONES/blob/main/projects/llm.asm-qwen4B/docs/MAPA_SINERGIAS_QSA_KV_TERNARY_2026-11-27.md) track adjacent memory and attention work. The following references are research candidates and comparison baselines, not implemented SGF-RS features.
+
+### 13.1 Attention selection and sparse reads
+
+- **QSA**: learned/query-conditioned block selection; reduces attention reads and compute, not necessarily KV allocation.
+- **Quest**: query-aware page selection using key extrema; retains the full KV cache and reduces read traffic.
+- **MInference**: dynamic sparse-attention patterns, especially for prefill.
+- **DuoAttention**: retrieval versus streaming head roles; may change both read traffic and retained memory, subject to head calibration.
+- **SnapKV**: prompt-time KV selection/compression; future retrieval quality must be measured.
+- **StreamingLLM**: attention sinks plus recent window for stable streaming, without arbitrary full-history recovery.
+- **SCBench**: lifecycle-oriented evaluation candidate spanning KV generation, compression, retrieval and loading.
+
+These approaches solve different problems. A selector should be compared on bytes read and attention-output error; a cache compressor/evictor should be compared on bytes resident and future retrieval/quality. Do not use tokens/s alone as a correctness proxy.
+
+### 13.2 KV representation and quantization candidates
+
+- **KIVI**: asymmetric low-bit K/V quantization with residual buffering.
+- **TurboQuant / TurboQuant+**: rotation/codebook-based KV compression, asymmetric K/V handling and possible attention-guided V dequantization.
+- **llama.cpp TurboQuant fork**: runtime-integration reference, not a dependency or code source to copy.
+- **DifferentialKV, Shard and Project Zero**: community research leads recorded in the LEONES synergy map. Their source, revision, license and reproducibility must be audited before adoption; an unverified repository URL is intentionally not asserted here.
+
+KVarN is a separate codec line with its own canonical tile and QSA publication contract. These alternatives should be benchmarked against common baselines, not merged into a generic “KV compression” label.
+
+### 13.3 Hybrid recurrent/attention architectures and model co-design
+
+- **Gated DeltaNet** and hybrid architectures can reduce the number of layers whose state grows as a conventional attention KV cache. They change model architecture/state representation and are not interchangeable with cache compression.
+- **Bonsai/QSA and ternary-weight studies** combine compact weights, indexers and specialized kernels. Their published or community-reported profiles are not transferable to the MSI or SGF-RS without matching hardware, model, quantization and evaluation.
+- **MTP/DFlash** is a speculative decoding axis. Keep draft-ring state and acceptance/rejection semantics separate from KVarN canonical tiles and ordinary attention KV snapshots.
+
+### 13.4 Runtime and evidence planes
+
+- **TensorFold**: CUDA memory management, local inference runtime and native allocation/page ownership; SGF-RS integration must remain an adapter over its published interfaces.
+- **NEPENTHES**: LEONES telemetry and benchmark infrastructure for CPU/GPU, memory, KV cache, MoE, energy, per-token latency, traces and OTLP. Reuse its canonical index and campaign records rather than creating a second evidence system: [NEPENTHES master index](https://github.com/robertosantosx2/LEONES/blob/main/research/moe/tandem.cpp/NEPENTHES-INDEX.md) and [campaign index](https://github.com/robertosantosx2/LEONES/blob/main/research/moe/tandem.cpp/NEPENTHES-CAMPAIGNS.md).
+- **Atomic Chat / ODS Inference Fabric**: adjacent lifecycle/provider orchestration research. Treat it as a control-plane integration question, not as a KV allocator or a cache implementation.
+- **FreeToken / MoE efficiency** and TensorFold MoE studies are adjacent because expert placement competes for memory bandwidth and capacity, but expert weights are not KV state.
+
+### 13.5 Combination hypotheses to test independently
+
+1. QSA + KV quantization: fewer blocks read and fewer bytes per block; measure selector recall and dequantization overhead separately.
+2. QSA + attention-gated V dequantization: avoid redundant selection and ensure both components share one consistent block/lane index set.
+3. MInference + QSA: prefill sparse patterns versus decode-time block selection.
+4. Quest + SCBench: query-aware selection evaluated on retrieval-heavy and multi-turn workloads.
+5. DuoAttention + QSA: apply block selection to retrieval heads while retaining sink/window policy for streaming heads; requires head calibration.
+6. Gated DeltaNet + QSA: reduce conventional KV-growing layers while selecting reads in remaining attention layers.
+7. KVarN + QSA: compressed canonical representation plus selected-lane reconstruction, gated by the KVarN accepted-prefix and publication contract.
+8. CoRE/APP + QSA: residency and eviction policy coordinated with attention reachability without replacing the engine scheduler.
+9. MTP/DFlash + KV lifecycle: test speculative acceptance/rejection and rollback without mixing draft state with committed KV identity.
+
+Each combination is a hypothesis until a controlled baseline, correctness gate and reproducible evidence manifest demonstrate benefit. Record resident bytes, bytes read, bytes transferred, staging, scratch, page-table overhead, latency, throughput and quality separately.
