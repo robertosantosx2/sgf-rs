@@ -21,13 +21,24 @@ fn read_records(path: &str) -> Result<(Vec<MemoryRecord>, BTreeMap<u64, String>)
             continue;
         }
         let mut fields = line.splitn(3, '\t');
-        let id = fields.next().ok_or("missing numeric record ID")?.parse::<u64>()?;
-        let name = fields.next().ok_or("missing external record ID")?.to_owned();
+        let id = fields
+            .next()
+            .ok_or("missing numeric record ID")?
+            .parse::<u64>()?;
+        let name = fields
+            .next()
+            .ok_or("missing external record ID")?
+            .to_owned();
         let text = fields.next().ok_or("missing record text")?;
         if names.insert(id, name).is_some() {
             return Err(format!("duplicate numeric record ID on line {}", line_no + 1).into());
         }
-        records.push(MemoryRecord::exact_source(id, session.clone(), range, text.as_bytes().to_vec()));
+        records.push(MemoryRecord::exact_source(
+            id,
+            session.clone(),
+            range,
+            text.as_bytes().to_vec(),
+        ));
     }
     Ok((records, names))
 }
@@ -45,9 +56,12 @@ fn run() -> Result<(), Box<dyn Error>> {
         if line.is_empty() {
             continue;
         }
-        let (query_id, query_text) = line
-            .split_once('\t')
-            .ok_or_else(|| format!("query line {} must contain query_id and query_text", line_no + 1))?;
+        let (query_id, query_text) = line.split_once('\t').ok_or_else(|| {
+            format!(
+                "query line {} must contain query_id and query_text",
+                line_no + 1
+            )
+        })?;
         let hits = rank_records(query_text, &records, limit);
         let ids = hits
             .iter()
@@ -73,11 +87,15 @@ mod tests {
 
     #[test]
     fn native_ranker_uses_the_canonical_lexical_scorer() {
-        let path = std::env::temp_dir().join(format!("sgf-phase1-records-{}.tsv", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("sgf-phase1-records-{}.tsv", std::process::id()));
         std::fs::write(&path, "1\trecord-b\trust field\n2\trecord-a\trust memory\n").unwrap();
         let (records, names) = read_records(path.to_str().unwrap()).unwrap();
         let hits = rank_records("RUST", &records, 2);
-        let ids = hits.iter().map(|hit| names[&hit.record_id].as_str()).collect::<Vec<_>>();
+        let ids = hits
+            .iter()
+            .map(|hit| names[&hit.record_id].as_str())
+            .collect::<Vec<_>>();
         assert_eq!(ids, vec!["record-b", "record-a"]);
         std::fs::remove_file(path).unwrap();
     }
