@@ -40,6 +40,10 @@ name = "sgf-engine-observer"
 version = "0.1.0"
 
 [[package]]
+name = "sgf-engine-strata"
+version = "0.1.0"
+
+[[package]]
 name = "sgf-field"
 version = "0.1.0"
 dependencies = [
