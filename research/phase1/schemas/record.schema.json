@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/robertosantosx2/sgf-rs/research/phase1/schemas/record.schema.json",
+  "title": "SGF-RS Phase 1 source record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "record_id", "session_id", "sequence", "text", "facts"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "record_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "sequence": {"type": "integer", "minimum": 0},
+    "text": {"type": "string", "minLength": 1},
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fact_id", "answer", "kind", "status"],
+        "properties": {
+          "fact_id": {"type": "string", "minLength": 1},
+          "answer": {"type": "string", "minLength": 1},
+          "kind": {"enum": ["identifier", "numeric", "entity", "temporal", "relational", "revision"]},
+          "status": {"enum": ["current", "superseded"]}
+        }
+      }
+    }
+  }
+}

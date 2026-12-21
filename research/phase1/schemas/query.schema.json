@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/robertosantosx2/sgf-rs/research/phase1/schemas/query.schema.json",
+  "title": "SGF-RS Phase 1 evaluation query",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "query_id", "session_id", "query_text", "expected_fact_ids", "expected_answers", "answerable", "distance_bucket"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "query_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "query_text": {"type": "string", "minLength": 1},
+    "expected_fact_ids": {"type": "array", "items": {"type": "string"}},
+    "expected_answers": {"type": "array", "items": {"type": "string"}},
+    "answerable": {"type": "boolean"},
+    "distance_bucket": {"enum": ["near", "medium", "far", "absent"]}
+  }
+}
