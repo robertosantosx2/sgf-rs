@@ -19,7 +19,7 @@ def build(seed: int, conversations: int, facts_per_conversation: int) -> tuple[l
         session = f"session-{session_no:04d}"
         facts: list[tuple[dict, dict]] = []
         for fact_no in range(facts_per_conversation):
-            kind = KINDS[fact_no % len(KINDS)]
+            kind = KINDS[(session_no + fact_no) % len(KINDS)]
             fact_id = f"{session}-fact-{fact_no:03d}"
             answer = {
                 "identifier": f"SGF-{session_no:04d}-{fact_no:03d}",
