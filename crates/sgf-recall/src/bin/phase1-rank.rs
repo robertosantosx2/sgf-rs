@@ -9,7 +9,9 @@ use std::error::Error;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 
-fn read_records(path: &str) -> Result<(Vec<MemoryRecord>, BTreeMap<u64, String>), Box<dyn Error>> {
+type RecordSet = (Vec<MemoryRecord>, BTreeMap<u64, String>);
+
+fn read_records(path: &str) -> Result<RecordSet, Box<dyn Error>> {
     let reader = BufReader::new(File::open(path)?);
     let session = SessionId::new("phase1-evaluation")?;
     let range = TokenRange::new(TokenPosition::new(0), TokenPosition::new(1))?;
