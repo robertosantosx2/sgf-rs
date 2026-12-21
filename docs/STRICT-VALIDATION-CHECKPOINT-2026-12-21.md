@@ -65,3 +65,29 @@ git status --short
 ```
 
 If any command fails, preserve the complete log and exact HEAD, fix the root cause on a dedicated branch, and rerun the full gate sequence. Do not silently downgrade a failed gate or attach results to a different commit.
+
+
+## Final current-main validation — 2026-12-21
+
+A fresh MSI worktree was created from the fetched origin/main after PR #167 merged. The exact revision tested was:
+
+- HEAD: `a3dab5668bbffb67adb6a96a8621464f13bdc4f9`
+- Commit: `fix: include all workspace members in Cargo.lock (#167)`
+- Worktree: `~/logs/sgf-rs-msi-20261214T103547Z/sgf-rs-strict-final-20261221`
+
+The user-supplied terminal transcript records the following results for that exact HEAD:
+
+| Gate | Command | Result |
+|---|---|---|
+| Diff integrity | `git diff --check` | PASS |
+| Formatting | `cargo fmt --all -- --check` | PASS |
+| Lints | `cargo clippy --workspace --all-targets -- -D warnings` | PASS — all 10 workspace crates checked |
+| Tests | `cargo test --workspace --locked` | PASS — 252 tests passed, 0 failed; doc-test suites contained 0 tests |
+| Rust documentation | `cargo doc --workspace --no-deps` | PASS — documentation generated for all 10 workspace crates |
+| Release build | `cargo build --workspace --release --locked` | PASS |
+| Final diff integrity | `git diff --check` | PASS |
+| Final working-tree cleanliness | `git status --short` | CLEAN — no entries were printed |
+
+The 252 passing tests comprise the unit and integration test suites across `sgf-bench`, `sgf-cache`, `sgf-core`, `sgf-engine-llm-asm`, `sgf-engine-observer`, `sgf-engine-strata`, `sgf-field`, `sgf-recall`, and `sgf-store`.
+
+This establishes **STRICT-VALIDATED** for commit `a3dab5668bbffb67adb6a96a8621464f13bdc4f9`, limited to the commands above and the supplied terminal transcript. It does not establish GPU/runtime inference validation, model-quality evaluation, or performance benchmarking.
