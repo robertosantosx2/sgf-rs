@@ -1,5 +1,7 @@
 # SGF-RS implementation status
 
+**Latest validation evidence:** [STRICT validation checkpoint — 2026-12-21](docs/STRICT-VALIDATION-CHECKPOINT-2026-12-21.md). The MSI transcript passed on `a152908`; current mainline is 137 code commits newer and must be revalidated before inheriting that status.
+
 **Authoritative checkpoint:** 2026-12-20  
 **Repository:** `robertosantosx2/sgf-rs` · branch `main`  
 **Main checkpoint:** `966d58a82addee8b3faa53d328395fb420168494`  
