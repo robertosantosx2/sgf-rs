@@ -29,6 +29,8 @@ jobs:
           components: rustfmt, clippy
       - name: Formatting check
         run: cargo fmt --all -- --check
+      - name: Phase 1 evaluation harness tests
+        run: python3 -m unittest discover -s research/phase1/harness -p 'test_*.py' -v
       - name: Validate MSI script syntax
         run: bash -n scripts/msi_validate.sh
       - name: Clippy
