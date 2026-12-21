@@ -42,7 +42,7 @@ python3 research/phase1/harness/generate_embeddings.py \\
   --queries /tmp/sgf-phase1/queries.jsonl \\
   --out /tmp/sgf-phase1/embeddings \\
   --model intfloat/multilingual-e5-small \\
-  --revision <immutable-model-commit-sha> \\
+  --revision 614241f622f53c4eeff9890bdc4f31cfecc418b3 \\
   --document-prefix 'passage: ' --query-prefix 'query: ' \\
   --device cpu
 ```
