@@ -8,6 +8,8 @@ Independent, clean-room research implementation exploring bounded resident seman
 
 All contributions MUST follow [Beautiful Rust](https://github.com/morganlinton/BeautifulRust). See [RUST-STANDARDS.md](RUST-STANDARDS.md) for the binding project policy, required writing/review/porting skills, validation commands, and daily compliance audit/issue process.
 
+When a task explicitly requests **“limpia, fija y da esplendor”** or is marked `-strict-`, the mandatory [STRICT clean-fix-polish procedure](docs/STRICT-CLEAN-FIX-POLISH.md) also applies. It defines how to remove ambiguity, fix decisions as enforceable contracts, and polish source comments and external documentation. Its repository documentation and code comments are maintained in English.
+
 ## Workspace
 
 - `sgf-core`: validated domain types, ranges, provenance and fidelity labels.

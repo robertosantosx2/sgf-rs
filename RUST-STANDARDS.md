@@ -16,7 +16,7 @@ Beautiful Rust synthesizes guidance from the Google Rust Style Guide, Rust API G
 ## Non-negotiable contribution rules
 
 1. Rust-native design: model invariants in types; prefer ownership, borrowing, Option, Result, enums, and standard traits over transliterated patterns or sentinel values.
-2. API discipline: private by default; document public items and applicable Errors, Panics, and Safety sections; use idiomatic borrowed types; avoid public bool parameters and accidental API commitments.
+2. API discipline: private by default; document public items and applicable Errors, Panics, Safety sections; use idiomatic borrowed types; avoid public bool parameters and accidental API commitments.
 3. Errors and panics: expected failures are Result/Option, not panics. Intentional panics must be justified and documented where reachable. Do not silence lints without a narrow, reasoned exception.
 4. Safety: unsafe Rust remains forbidden by the workspace unless a separately reviewed design decision changes that policy. Any proposal requires a soundness argument and explicit safety review.
 5. Tests and behavior: test behavior and edge cases; preserve observable behavior during refactors and ports unless a deliberate change is documented.
@@ -48,6 +48,14 @@ For each concrete discrepancy:
 - Do not modify code, push commits, or close issues automatically. The audit reports discrepancies and creates issues; maintainers decide and implement fixes.
 - If no discrepancy is found, report a clean audit with inspected commit SHA. A clean audit does not replace CI.
 
+## STRICT clean-fix-polish procedure
+
+When the user explicitly requests **“limpia, fija y da esplendor”** or marks work as `-strict-`, the repository MUST follow the project-specific STRICT procedure in [docs/STRICT-CLEAN-FIX-POLISH.md](docs/STRICT-CLEAN-FIX-POLISH.md). This is a mandatory engineering procedure, not a formatting-only pass.
+
+In brief: **Clean** removes accidental duplication and ambiguity while preserving useful history and evidence; **Fix** turns decisions into canonical contracts, invariants, tests, and repeatable validation; **Polish** makes implementation comments, rustdoc, and external documentation explain intent, boundaries, limitations, and operation in English. The procedure also requires coherent architecture, evidence provenance, complete affected-subsystem review, explicit validation results, and reproducible closure.
+
+This STRICT procedure supplements Beautiful Rust; it does not weaken or replace any requirement above.
+
 ## Scope and licensing
 
 This file links to and adopts upstream guidance; it does not copy or relicense Beautiful Rust skill text. SGF-RS remains AGPL-3.0-only. Beautiful Rust states that its own skills and lint configuration are MIT licensed; preserve attribution and third-party licenses if material is later vendored.
@@ -56,4 +64,5 @@ This file links to and adopts upstream guidance; it does not copy or relicense B
 
 - https://github.com/morganlinton/BeautifulRust
 - https://github.com/morganlinton/BeautifulRust/blob/main/README.md
-- Last policy review: 2026-12-14
+- https://github.com/robertosantosx2/LEONES/blob/83d0708c1bb5df66def3553a6994c5ae11dbd78c/docs/STRICT-LIMPIA-FIJA-ESPLENDOR.md
+- Last policy review: 2026-12-21
