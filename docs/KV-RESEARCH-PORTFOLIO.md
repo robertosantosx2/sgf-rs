@@ -162,3 +162,25 @@ A runtime integration is not eligible for promotion until it has:
 - [Strata mainline reconciliation](https://github.com/robertosantosx2/LEONES/blob/main/docs/subprojects/Strata/STRATA-MAINLINE-RECONCILIATION-2026-12-20.md)
 - [QSA/KV/ternary synergy map](https://github.com/robertosantosx2/LEONES/blob/main/projects/llm.asm-qwen4B/docs/MAPA_SINERGIAS_QSA_KV_TERNARY_2026-11-27.md)
 - [Research project index](https://github.com/robertosantosx2/LEONES/blob/main/docs/research/RESEARCH-PROJECTS-INDEX.md)
+
+
+## 11. Additional upstream coordination checkpoints
+
+### Strata observer coordination — 2026-12-21
+
+The SGF/Strata observer work is documentation-first and does not establish a native observer API:
+
+- [Strata PR #36](https://github.com/robertosantosx2/Strata/pull/36) merged a read-only checkpoint observer contract. It requires value-only snapshots, an engine-owned generation, monotonic sequence, complete stage groups, and no buffer bytes, pointers, device handles or ownership transfer.
+- [Strata PR #37](https://github.com/robertosantosx2/Strata/pull/37) merged the owner/synchronization audit. It records that ConversationCache is stack-owned in the generation/serving scope, has no internal mutex or snapshot publication mechanism, and that a synchronous owner-thread copy is the safe initial observation point. A restart-safe generation source remains a maintainer decision.
+- [Strata PR #35](https://github.com/robertosantosx2/Strata/pull/35) remains Draft at its 2026-12-21 checkpoint. Its integration branch requires a rebase/port onto the latest upstream main before it can be treated as current-main integration. The PR explicitly says the SGF observer RFC/owner audit are documentation-only and no runtime observer API is introduced.
+
+These PRs do not validate native observer production, runtime integration, GPU execution, cache-quality parity or performance.
+
+### TensorFold upstream cache roadmap
+
+[TensorFold issue #2444](https://github.com/ashhart/TensorFold/issues/2444) is an upstream roadmap proposal for converging family-specific page owners, KV pool and radix prompt-cache contracts. It is broader than SGF and is not an accepted SGF observer API. SGF-RS must continue to consume TensorFold-owned identity, page, lease, pin and generation information rather than introducing a competing allocator.
+
+### BC-250 transport and multi-node studies
+
+The LEONES two-node and three-node experiments discuss RPC, prefix reuse, KV persistence/hot swap, direct Ethernet links and possible later DMA/RDMA work. These are independent experimental plans unless a specific later run record says otherwise. MCDMA is a hardware/software-specific reference, not evidence that USB or generic BC-250 links provide shared memory or RDMA. RPC distributes work and data; it does not create coherent shared memory.
+
