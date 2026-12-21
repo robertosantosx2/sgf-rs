@@ -3,7 +3,6 @@
 
 use sgf_core::{SessionId, TokenPosition, TokenRange};
 use sgf_field::{MergeWeights, Provenance, SemanticField, TokenObservation};
-use std::cmp::Ordering;
 use std::env;
 use std::error::Error;
 use std::fs::File;
@@ -70,8 +69,14 @@ fn run() -> Result<(), Box<dyn Error>> {
             continue;
         }
         let mut columns = line.splitn(3, '\t');
-        let record_id = columns.next().ok_or("missing numeric record ID")?.parse::<u64>()?;
-        let position = columns.next().ok_or("missing token position")?.parse::<u64>()?;
+        let record_id = columns
+            .next()
+            .ok_or("missing numeric record ID")?
+            .parse::<u64>()?;
+        let position = columns
+            .next()
+            .ok_or("missing token position")?
+            .parse::<u64>()?;
         let vector = parse_vector(columns.next().ok_or("missing embedding vector")?)?;
         if field.is_none() {
             field = Some(SemanticField::new(
@@ -82,7 +87,10 @@ fn run() -> Result<(), Box<dyn Error>> {
             )?);
         }
         let end = position.checked_add(1).ok_or("token position overflow")?;
-        let range = TokenRange::new(TokenPosition::new(position), TokenPosition::new(end))?;
+        let range = TokenRange::new(
+            TokenPosition::new(position),
+            TokenPosition::new(end),
+        )?;
         let observation = TokenObservation {
             key: vector.clone(),
             value: vector,
@@ -108,7 +116,10 @@ fn run() -> Result<(), Box<dyn Error>> {
             continue;
         }
         let (query_id, vector_text) = line.split_once('\t').ok_or_else(|| {
-            format!("query line {} must contain query_id and embedding vector", line_no + 1)
+            format!(
+                "query line {} must contain query_id and embedding vector",
+                line_no + 1
+            )
         })?;
         let query = parse_vector(vector_text)?;
         let ids = rank_field(&field, &query, limit)?
@@ -135,8 +146,11 @@ mod tests {
 
     fn observation(id: u64, position: u64, key: Vec<f32>) -> TokenObservation {
         let session = SessionId::new("vector-test").unwrap();
-        let range = TokenRange::new(TokenPosition::new(position), TokenPosition::new(position + 1))
-            .unwrap();
+        let range = TokenRange::new(
+            TokenPosition::new(position),
+            TokenPosition::new(position + 1),
+        )
+        .unwrap();
         TokenObservation {
             value: key.clone(),
             key,
