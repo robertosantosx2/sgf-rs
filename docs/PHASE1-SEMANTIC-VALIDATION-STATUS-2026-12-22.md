@@ -68,7 +68,7 @@ No merge occurred (`estimated_merge_count=0`). This confirms the native adapter 
 
 ## 5. What remains before Phase 1 can pass
 
-1. Select and pin an embedding model revision and runtime package versions.
+1. The initial embedding baseline is selected: `intfloat/multilingual-e5-small` at immutable revision `614241f622f53c4eeff9890bdc4f31cfecc418b3` (384 dimensions; use `passage: ` and `query: ` prefixes). Pin and record the runtime package versions for the actual run.
 2. Generate embeddings for the full default corpus (200 sessions, 1,000 answerable queries and 200 unanswerable queries).
 3. Run the frozen held-out split; keep development tuning separate.
 4. Sweep field slot capacities and compare SGF vector-field retrieval with exact dot-product top-k on identical embeddings.
