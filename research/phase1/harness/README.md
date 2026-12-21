@@ -33,6 +33,22 @@ python3 research/phase1/harness/evaluate.py \
 
 First produce `record-embeddings.jsonl` and `query-embeddings.jsonl` according to the embedding schemas. Both files must use the same pinned model/revision, dimensions, pooling, preprocessing and normalization.
 
+Generate the embedding artifacts with the optional \`sentence-transformers\` dependency. The model revision must be an immutable commit SHA. For E5-family models, pass the model's required \`passage:\` and \`query:\` prefixes; for other models, follow their documented input contract.
+
+\`\`\`sh
+python3 -m pip install sentence-transformers
+python3 research/phase1/harness/generate_embeddings.py \\
+  --records /tmp/sgf-phase1/records.jsonl \\
+  --queries /tmp/sgf-phase1/queries.jsonl \\
+  --out /tmp/sgf-phase1/embeddings \\
+  --model intfloat/multilingual-e5-small \\
+  --revision <immutable-model-commit-sha> \\
+  --document-prefix 'passage: ' --query-prefix 'query: ' \\
+  --device cpu
+\`\`\`
+
+The generated manifest records model revision, package versions, prefixes, dimension, normalization, and file hashes. The example model still requires resolving and pinning its immutable revision before use.
+
 ```sh
 cargo build --locked -p sgf-recall --bin phase1-vector-rank
 python3 research/phase1/harness/vector_evaluate.py \
