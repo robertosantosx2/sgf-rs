@@ -16,7 +16,7 @@ on:
       field_slots:
         description: Comma-separated SGF field capacities
         required: true
-        default: "32,64,128,256,512"
+        default: "1,4,8,16,24,32"
         type: string
 
 permissions:
@@ -31,6 +31,7 @@ jobs:
       MODEL_REVISION: 614241f622f53c4eeff9890bdc4f31cfecc418b3
       OUTPUT_DIR: /tmp/sgf-phase1-full
       HF_HOME: /tmp/huggingface-cache
+      SEED: \${{ inputs.seed }}
     steps:
       - uses: actions/checkout@v4
 
