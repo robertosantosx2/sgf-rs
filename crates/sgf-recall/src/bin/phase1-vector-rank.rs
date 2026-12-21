@@ -98,7 +98,7 @@ fn run() -> Result<(), Box<dyn Error>> {
                 range,
             },
         };
-        field
+        let _merge_event = field
             .as_mut()
             .ok_or("semantic field was not initialized")?
             .ingest(observation)

@@ -31,6 +31,16 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Phase 1 corpus generator tests
         run: python3 -m unittest discover -s research/phase1/corpus -p 'test_*.py' -v
+      - name: Phase 1 evaluation harness tests
+        run: python3 -m unittest discover -s research/phase1/harness -p 'test_*.py' -v
+      - name: Build Phase 1 native evaluators
+        run: cargo build --locked -p sgf-recall --bins
+      - name: Run lexical evaluation smoke campaign
+        run: |
+          python3 research/phase1/corpus/generate.py --out /tmp/sgf-phase1-ci --seed 261222 --conversations 12 --facts-per-conversation 5
+          python3 research/phase1/harness/evaluate.py --records /tmp/sgf-phase1-ci/records.jsonl --queries /tmp/sgf-phase1-ci/queries.jsonl --out /tmp/sgf-phase1-ci/lexical-results --partition all --native-ranker target/debug/phase1-rank
+      - name: Run native SGF vector-field smoke campaign
+        run: python3 research/phase1/harness/smoke_vector_eval.py --vector-ranker target/debug/phase1-vector-rank --out /tmp/sgf-phase1-vector-ci
       - name: Validate MSI script syntax
         run: bash -n scripts/msi_validate.sh
       - name: Clippy
