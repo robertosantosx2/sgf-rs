@@ -6,6 +6,8 @@ import argparse
 import hashlib
 import json
 import statistics
+import subprocess
+import tempfile
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -46,6 +48,46 @@ def retrieve(arm: str, query: dict, session_rows: list[dict], top_k: int, window
         # not execution of the Rust crate; see the adapter limitation in README.
         return rank_lexical(query["query_text"], session_rows, top_k)
     raise ValueError(f"unknown arm: {arm}")
+
+
+
+def native_rank_session(binary: str, queries: list[dict], session_rows: list[dict], top_k: int) -> dict[str, list[str]]:
+    """Run the actual Rust ranker once for one isolated session."""
+    ordered_ids = sorted(row["record_id"] for row in session_rows)
+    numeric_ids = {record_id: index + 1 for index, record_id in enumerate(ordered_ids)}
+    with tempfile.TemporaryDirectory(prefix="sgf-phase1-native-") as directory:
+        root = Path(directory)
+        records_path = root / "records.tsv"
+        queries_path = root / "queries.tsv"
+        records_path.write_text(
+            "".join(
+                f"{numeric_ids[row['record_id']]}\t{row['record_id']}\t{row['text']}\n"
+                for row in session_rows
+            ),
+            encoding="utf-8",
+        )
+        queries_path.write_text(
+            "".join(f"{row['query_id']}\t{row['query_text']}\n" for row in queries),
+            encoding="utf-8",
+        )
+        completed = subprocess.run(
+            [binary, str(records_path), str(queries_path), str(top_k)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    ranked: dict[str, list[str]] = {}
+    for line in completed.stdout.splitlines():
+        query_id, separator, ids = line.partition("\t")
+        if not separator:
+            raise ValueError("native ranker emitted a malformed output line")
+        ranked[query_id] = [item for item in ids.split(",") if item]
+    if set(ranked) != {row["query_id"] for row in queries}:
+        raise ValueError("native ranker omitted or duplicated query output")
+    known_ids = set(numeric_ids)
+    if any(record_id not in known_ids for ids in ranked.values() for record_id in ids):
+        raise ValueError("native ranker returned an unknown record ID")
+    return ranked
 
 
 def evaluate_query(query: dict, retrieved: list[dict], top_k: int) -> dict:
@@ -118,6 +160,7 @@ def main() -> None:
     parser.add_argument("--holdout-fraction", type=float, default=0.2)
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--window-records", type=int, default=8)
+    parser.add_argument("--native-ranker", help="path to the compiled phase1-rank executable")
     args = parser.parse_args()
     if not 0.0 < args.holdout_fraction < 1.0 or args.top_k < 1 or args.window_records < 1:
         parser.error("holdout fraction must be in (0,1), and budgets must be positive")
@@ -130,7 +173,9 @@ def main() -> None:
         query for query in queries
         if args.partition == "all" or session_partition(query["session_id"], args.seed, args.holdout_fraction) == args.partition
     ]
-    arms = ("full_context", "sliding_window", "rag_lexical", "sgf_rs_current_lexical")
+    arms = ["full_context", "sliding_window", "rag_lexical", "sgf_rs_current_lexical"]
+    if args.native_ranker:
+        arms.append("sgf_rs_native_lexical")
     args.out.mkdir(parents=True, exist_ok=True)
     summary = {
         "schema_version": 1,
@@ -139,15 +184,28 @@ def main() -> None:
         "holdout_fraction": args.holdout_fraction,
         "top_k": args.top_k,
         "window_records": args.window_records,
-        "adapter_status": "reference-compatible Python parity model; native Rust execution is NOT RUN",
+        "adapter_status": "native Rust arm runs only when --native-ranker is supplied; Python parity arm remains available",
         "arms": {},
     }
     for arm in arms:
         results = []
         started = time.perf_counter()
+        native_rankings = {}
+        if arm == "sgf_rs_native_lexical":
+            queries_by_session: dict[str, list[dict]] = defaultdict(list)
+            for query in selected:
+                queries_by_session[query["session_id"]].append(query)
+            for session_id, session_queries in queries_by_session.items():
+                native_rankings.update(
+                    native_rank_session(args.native_ranker, session_queries, by_session.get(session_id, []), args.top_k)
+                )
         for query in selected:
             session_rows = by_session.get(query["session_id"], [])
-            retrieved = retrieve(arm, query, session_rows, args.top_k, args.window_records)
+            if arm == "sgf_rs_native_lexical":
+                by_id = {row["record_id"]: row for row in session_rows}
+                retrieved = [by_id[record_id] for record_id in native_rankings[query["query_id"]]]
+            else:
+                retrieved = retrieve(arm, query, session_rows, args.top_k, args.window_records)
             results.append(evaluate_query(query, retrieved, args.top_k))
         elapsed = time.perf_counter() - started
         summary["arms"][arm] = {
