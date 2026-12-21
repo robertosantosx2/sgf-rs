@@ -87,10 +87,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             )?);
         }
         let end = position.checked_add(1).ok_or("token position overflow")?;
-        let range = TokenRange::new(
-            TokenPosition::new(position),
-            TokenPosition::new(end),
-        )?;
+        let range = TokenRange::new(TokenPosition::new(position), TokenPosition::new(end))?;
         let observation = TokenObservation {
             key: vector.clone(),
             value: vector,
