@@ -101,7 +101,12 @@ def evaluate_query(query: dict, retrieved: list[dict], top_k: int) -> dict:
     hits = [fact_id for fact_id in ranked_fact_ids if fact_id in expected]
     recall = len(set(hits)) / len(expected) if expected else 1.0
     precision = len(set(hits)) / min(top_k, len(retrieved)) if expected and retrieved else (0.0 if expected else 1.0)
-    reciprocal_rank = next((1.0 / (rank + 1) for rank, fact_id in enumerate(ranked_fact_ids) if fact_id in expected), 0.0)
+    first_relevant_rank = next(
+        (rank for rank, row in enumerate(retrieved[:top_k], start=1)
+         if any(fact["fact_id"] in expected for fact in row["facts"])),
+        None,
+    )
+    reciprocal_rank = 1.0 / first_relevant_rank if first_relevant_rank else 0.0
     answer_supported = all(answer in retrieved_answers for answer in query["expected_answers"])
     false_positive = not query["answerable"] and any(row["facts"] for row in retrieved[:top_k])
     return {
@@ -206,7 +211,12 @@ def main() -> None:
                 retrieved = [by_id[record_id] for record_id in native_rankings[query["query_id"]]]
             else:
                 retrieved = retrieve(arm, query, session_rows, args.top_k, args.window_records)
-            results.append(evaluate_query(query, retrieved, args.top_k))
+            evaluation_limit = (
+                len(retrieved) if arm == "full_context"
+                else args.window_records if arm == "sliding_window"
+                else args.top_k
+            )
+            results.append(evaluate_query(query, retrieved, evaluation_limit))
         elapsed = time.perf_counter() - started
         summary["arms"][arm] = {
             **summarize(results),
