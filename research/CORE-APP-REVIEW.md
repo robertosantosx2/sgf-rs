@@ -80,3 +80,8 @@ A. Write down invariants and namespaced identity. B. Build a deterministic singl
 - [vLLM MooncakeStoreConnector guide](https://docs.vllm.ai/en/stable/features/mooncake_store_connector_usage/)
 - [Mooncake KV cache storage/sharing guide](https://github.com/kvcache-ai/Mooncake/blob/main/docs/source/deployment/integrations/vllm/kv-cache-storage.md)
 - [vLLM KV offloading guide](https://docs.vllm.ai/en/latest/features/kv_offloading_usage/)
+
+
+## Relationship to the wider LEONES KV portfolio
+
+This review is one component of the cross-project map in [KV-RESEARCH-PORTFOLIO.md](../docs/KV-RESEARCH-PORTFOLIO.md). Keep CoRE/APP separate from the KVarN codec proposal, QSA read selection, SGF semantic field, and each engine's native page/checkpoint ownership. The portfolio links the dated LEONES source audits, master plan, simulator and runtime adapter dossiers.
