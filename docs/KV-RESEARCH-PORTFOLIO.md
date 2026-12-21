@@ -184,3 +184,49 @@ These PRs do not validate native observer production, runtime integration, GPU e
 
 The LEONES two-node and three-node experiments discuss RPC, prefix reuse, KV persistence/hot swap, direct Ethernet links and possible later DMA/RDMA work. These are independent experimental plans unless a specific later run record says otherwise. MCDMA is a hardware/software-specific reference, not evidence that USB or generic BC-250 links provide shared memory or RDMA. RPC distributes work and data; it does not create coherent shared memory.
 
+
+
+## 12. LEONES execution control plane and complete KV workstream references
+
+The LEONES Strata master plan deliberately divides the memory system into independently owned workstreams. SGF-RS must consume their published contracts; it must not become a second Strata scheduler, allocator, page table, expert ColdStore or telemetry stack.
+
+### 12.1 Active Strata execution lanes
+
+- [LEONES issue #412 — KVarN production runtime integration](https://github.com/robertosantosx2/LEONES/issues/412): KVarN K4V2 codec and tile lifecycle. The 128-token canonical tile maps to 32 Strata QSA pages of 4 tokens each; these geometries must not be conflated. The design requires accepted-prefix semantics, chunked prefill, CLOCK, snapshots, teardown and MTP/DFlash handling. CPU golden parity and isolated SM86 pinned-runtime evidence exist, but production Strata integration, model quality and end-to-end performance remain unproven.
+- [LEONES issue #416 — live KV tiering and coordinated residency](https://github.com/robertosantosx2/LEONES/issues/416): exact logical-block residency, prefix reachability and eviction policy. It depends on #417 evidence gates and consumes KVarN's published representation contract; QSA owns live page residency and its page table.
+- [LEONES issue #417 — unified observability, benchmark and compatibility gates](https://github.com/robertosantosx2/LEONES/issues/417): common evidence/run-manifest adoption. The protocol is archived in [PR #419](https://github.com/robertosantosx2/LEONES/pull/419); NEPENTHES is the existing evidence plane, not a reason to create a parallel telemetry stack.
+- [LEONES issue #418](https://github.com/robertosantosx2/LEONES/issues/418) is the merged Strata master plan that owns lanes #412–#417. The plan keeps expert DMA, ColdStore, KV representation, KV residency, routing and Oracle observability distinct.
+
+### 12.2 KVarN/QSA lifecycle and evidence trail
+
+- [PR #398](https://github.com/robertosantosx2/LEONES/pull/398) records native SM86 mapped-pinned CUDA runtime PASS for a narrowly scoped test. It is not production Strata integration, graph-capture proof, multi-request concurrency, model-quality evidence or a performance result.
+- [PR #399](https://github.com/robertosantosx2/LEONES/pull/399) records canonical tile leases held from publication through refill, page-table visibility and attention completion, with monotonic per-layer/tile generations and explicit drain before failed-refill retirement.
+- [PR #411](https://github.com/robertosantosx2/LEONES/pull/411) records the integrated coordinator checkpoint and separates CPU-reference CI from physical CUDA evidence and production integration.
+- [PR #437](https://github.com/robertosantosx2/LEONES/pull/437) defines the QSA accepted-prefix transaction, private tile preparation, all-layer commit and rollback contract.
+- [PR #438](https://github.com/robertosantosx2/LEONES/pull/438) specifies the per-layer conversation snapshot adapter, legacy-format compatibility, selected-lane refill and separation from MTP draft-ring state.
+- [PR #481](https://github.com/robertosantosx2/LEONES/pull/481) is the 2026-12-21 source/PR audit of current Strata KV mainline and upstream KVarN #10071. Its classification is SOURCE-AUDITED / REVIEWED; CUDA, quality and performance figures in that review remain upstream-author-reported, not LEONES measurements.
+- The [KVarN K4V2 design](https://github.com/robertosantosx2/LEONES/blob/main/docs/subprojects/Strata/KV-KVARN-K4V2-DESIGN-2026-12-14.md) and [upstream source audit](https://github.com/robertosantosx2/LEONES/blob/research/strata-kvarn-k4v2-design-2026-12-14/docs/subprojects/Strata/KV-KVARN-UPSTREAM-SOURCE-AUDIT-2026-12-16.md) are the detailed design and source-trace entry points. Refresh source SHAs before implementation.
+
+### 12.3 CoRE/APP research and deterministic simulation
+
+- [LEONES PR #402](https://github.com/robertosantosx2/LEONES/pull/402) archives the CoRE/APP paper dossier for arXiv:2612.16206. [PR #435](https://github.com/robertosantosx2/LEONES/pull/435) indexes it from the Strata project.
+- [LEONES PR #436](https://github.com/robertosantosx2/LEONES/pull/436) adds a deterministic CPU-only residency-policy simulator with per-instance VRAM caches, shared host cache, LRU baseline, experimental coordinated/stale-prefix policy, prefix rewrite and cancellation events, metrics and invariants.
+- The simulator is not a CoRE/APP reproduction or a Strata runtime. It does not simulate thread-level concurrency, DMA completion, fairness/starvation, SSD latency, snapshots, KVarN tiles, model quality, TTFT or throughput.
+- [Upstream Strata PR #9035](https://github.com/Niko1221/Strata/pull/9035) is the live KV-tiering proposal; [upstream #8512](https://github.com/Niko1221/Strata/issues/8512) is a related design reference. Keep live attention-time tiering separate from snapshot persistence and shared-prefix caching.
+
+### 12.4 llm.asm paged-KV and contribution portfolio
+
+- [LEONES issue #426](https://github.com/robertosantosx2/LEONES/issues/426) executes the [llm.asm contribution master plan PR #425](https://github.com/robertosantosx2/LEONES/pull/425).
+- [PR #452](https://github.com/robertosantosx2/LEONES/pull/452) traces upstream paged-KV PRs #70/#107 and Qwen4 consumer #419, records the 16-token scheduler page geometry and opaque K/V payload boundary, and rejects duplicate scheduler/CLOCK/QSA work.
+- [PR #453](https://github.com/robertosantosx2/LEONES/pull/453) corrects the distinction between the scheduler already present on main and the still-proposed Qwen4 two-slot consumer in upstream #421.
+- Historical SGF-RS/llm.asm adapter PRs #117–#129 and llm.asm fork PRs #14–#21 are integration checkpoints, not evidence that native K/V allocation, COW, transactional commit or a transformer backend are complete. The current master plan requires those native lifecycle gates before production integration.
+
+### 12.5 Related but separate memory domains
+
+- [LEONES issue #413](https://github.com/robertosantosx2/LEONES/issues/413) tracks Adaptive DMA lifetime/fences and segmented GGUF mmap. It is expert-weight transfer work, not KV page residency.
+- [LEONES issue #415](https://github.com/robertosantosx2/LEONES/issues/415) tracks GGUF ColdStore source safety and managed trunk. Expert-weight storage must not be routed through KVarN or the KV page cache.
+- These lanes may share generic lessons about leases, cancellation, generations, bounded staging and evidence manifests, but they must retain distinct payload descriptors, owners and accounting.
+
+### 12.6 Evidence and implementation labels
+
+Use the LEONES protocol to keep the following claims separate: SOURCE-AUDITED, REVIEWED, BUILD-PASSED, UNIT-TESTED, RUNTIME-TESTED, SEMANTICALLY-VALIDATED, BENCHMARKED, QUALITY-MEASURED, CI-VALIDATED and UPSTREAM-ACCEPTED. A paper result, simulator, host model, isolated CUDA test, fork PR, upstream PR and merged runtime change are different evidence classes. Never promote one class into another by wording alone.
