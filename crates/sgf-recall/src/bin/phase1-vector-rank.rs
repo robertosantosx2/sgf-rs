@@ -142,7 +142,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sgf_field::SemanticField;
 
     fn observation(id: u64, position: u64, key: Vec<f32>) -> TokenObservation {
         let session = SessionId::new("vector-test").unwrap();
