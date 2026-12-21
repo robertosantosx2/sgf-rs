@@ -130,7 +130,7 @@ def evaluate_query(query: dict, retrieved: list[dict], top_k: int, retrieval_pol
         "recall": recall,
         "precision": precision,
         "reciprocal_rank": reciprocal_rank,
-        "answer_supported": answer_supported if query["answerable"] else not false_positive,
+        "answer_supported": answer_supported,
         "false_positive": false_positive,
         "abstained": not retrieved if retrieval_policy else None,
     }
