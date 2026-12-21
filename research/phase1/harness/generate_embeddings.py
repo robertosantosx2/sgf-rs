@@ -25,6 +25,8 @@ def sha256(path: Path) -> str:
 
 def generate(args: argparse.Namespace) -> dict[str, Any]:
     try:
+        import sentence_transformers
+        import torch
         from sentence_transformers import SentenceTransformer
     except ImportError as error:
         raise RuntimeError(
@@ -88,6 +90,8 @@ def generate(args: argparse.Namespace) -> dict[str, Any]:
         "schema_version": 1,
         "embedding_model": args.model,
         "embedding_revision": args.revision,
+        "sentence_transformers_version": sentence_transformers.__version__,
+        "torch_version": torch.__version__,
         "dimension": dimension,
         "normalized": True,
         "device": args.device,
