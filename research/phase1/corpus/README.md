@@ -6,7 +6,7 @@ Generate a deterministic fixture with:
 python3 research/phase1/corpus/generate.py --out /tmp/sgf-phase1 --seed 261222
 ```
 
-The default produces 200 sessions, 1,000 answerable fact queries, 200 unanswerable queries, and 5,000 fact-bearing records plus distractors. The corpus is synthetic and is not evidence of natural-language semantic generalization.
+The default produces 200 sessions, 1,000 answerable fact queries, 200 unanswerable queries, and 1,000 fact-bearing records plus 4,000 distractor records. The corpus is synthetic and is not evidence of natural-language semantic generalization.
 
 The generator uses only the Python standard library. Repeating the same command with the same Python major/minor version and seed produces byte-identical JSONL and manifest output.
 
