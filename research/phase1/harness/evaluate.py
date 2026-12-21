@@ -90,7 +90,7 @@ def native_rank_session(binary: str, queries: list[dict], session_rows: list[dic
     return ranked
 
 
-def evaluate_query(query: dict, retrieved: list[dict], top_k: int) -> dict:
+def evaluate_query(query: dict, retrieved: list[dict], top_k: int, retrieval_policy: bool = True) -> dict:
     expected = set(query["expected_fact_ids"])
     ranked_fact_ids = []
     retrieved_answers = []
@@ -107,8 +107,18 @@ def evaluate_query(query: dict, retrieved: list[dict], top_k: int) -> dict:
         None,
     )
     reciprocal_rank = 1.0 / first_relevant_rank if first_relevant_rank else 0.0
-    answer_supported = all(answer in retrieved_answers for answer in query["expected_answers"])
-    false_positive = not query["answerable"] and any(row["facts"] for row in retrieved[:top_k])
+    answer_supported = (
+        all(answer in retrieved_answers for answer in query["expected_answers"])
+        if query["answerable"]
+        else None
+    )
+    false_positive = (
+        not query["answerable"] and any(row["facts"] for row in retrieved[:top_k])
+        if retrieval_policy
+        else None
+    )
+    if not query["answerable"] and false_positive is not None:
+        answer_supported = not false_positive
     return {
         "query_id": query["query_id"],
         "session_id": query["session_id"],
@@ -122,7 +132,7 @@ def evaluate_query(query: dict, retrieved: list[dict], top_k: int) -> dict:
         "reciprocal_rank": reciprocal_rank,
         "answer_supported": answer_supported if query["answerable"] else not false_positive,
         "false_positive": false_positive,
-        "abstained": not retrieved,
+        "abstained": not retrieved if retrieval_policy else None,
     }
 
 
@@ -131,8 +141,9 @@ def summarize(rows: list[dict]) -> dict:
         return {"queries": 0}
     answerable = [row for row in rows if row["answerable"]]
     unanswerable = [row for row in rows if not row["answerable"]]
-    def mean(items: list[dict], key: str) -> float:
-        return statistics.fmean(row[key] for row in items) if items else 0.0
+    def mean(items: list[dict], key: str) -> float | None:
+        values = [row[key] for row in items if row[key] is not None]
+        return statistics.fmean(values) if values else None
     return {
         "queries": len(rows),
         "answerable_queries": len(answerable),
@@ -216,7 +227,14 @@ def main() -> None:
                 else args.window_records if arm == "sliding_window"
                 else args.top_k
             )
-            results.append(evaluate_query(query, retrieved, evaluation_limit))
+            results.append(
+                evaluate_query(
+                    query,
+                    retrieved,
+                    evaluation_limit,
+                    retrieval_policy=arm != "full_context",
+                )
+            )
         elapsed = time.perf_counter() - started
         summary["arms"][arm] = {
             **summarize(results),
