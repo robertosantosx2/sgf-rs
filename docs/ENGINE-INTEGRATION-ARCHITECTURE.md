@@ -148,3 +148,8 @@ LEONES source-of-truth records: [TensorFold subproject](https://github.com/rober
 ## 12. Explicit non-claims
 
 No TensorFold, Strata or LLM.asm adapter has been implemented or executed by this change. No engine repository was modified. No GPU, model, MSI, TTFT or cross-runtime KV compatibility result is claimed.
+
+
+## Research and fidelity references
+
+Read [Semantic Memory and Exact KV: Contracts and Ownership Boundaries](SEMANTIC-AND-EXACT-KV-BOUNDARIES.md) before adding an adapter or lifecycle operation. The broader [LEONES KV research portfolio](KV-RESEARCH-PORTFOLIO.md) records how SGF, CoRE/APP, KVarN, QSA and the three engine-specific cache models relate. The primary SGF paper and its evidence attribution are documented in [Research Foundations and Attribution](RESEARCH-FOUNDATIONS-AND-ATTRIBUTION.md).
