@@ -55,3 +55,16 @@ The orbital store currently uses FNV-1a for accidental-corruption detection, not
 ## License
 
 This project is distributed under the GNU Affero General Public License v3.0 (AGPL-3.0-only); see [LICENSE](LICENSE). Third-party works, if introduced later, retain their own licenses and notices. No third-party implementation is being relicensed by this repository.
+
+## Research foundations and KV portfolio
+
+The scientific starting point is Curtis Siemens, [*Fixed Memory, Long Context: Semantic Gravity Fields for Unmodified Language Models*](https://arxiv.org/abs/2612.17084), arXiv:2612.17084v1. The project also tracks the independent clean-room engineering reference [data2json/sgf](https://github.com/data2json/sgf), without copying its source or treating its reported results as SGF-RS evidence.
+
+The broader exact-KV work is documented separately:
+- [Research foundations and attribution](docs/RESEARCH-FOUNDATIONS-AND-ATTRIBUTION.md) — paper, independent implementation, mathematical hypotheses, evidence attribution and intellectual-property boundary.
+- [LEONES KV research portfolio](docs/KV-RESEARCH-PORTFOLIO.md) — SGF, CoRE/APP, KVarN, QSA, TensorFold, Strata, llm.asm, tiering, persistence and benchmark work.
+- [Semantic versus exact-KV boundaries](docs/SEMANTIC-AND-EXACT-KV-BOUNDARIES.md) — fidelity, identity, ownership, transfer and safety contracts.
+- [CoRE/APP paper review](research/CORE-APP-REVIEW.md) — Ling et al., arXiv:2612.16206.
+- [Research project index in LEONES](https://github.com/robertosantosx2/LEONES/blob/main/docs/research/RESEARCH-PROJECTS-INDEX.md) — cross-project source of truth.
+
+**Architectural rule:** semantic wells are approximate representations; orbital records preserve source material; native KV blocks are exact runtime-owned tensor state. CoRE/APP coordinates exact-block residency and eviction. KVarN changes KV representation. QSA changes which entries attention reads. These mechanisms are complementary, not interchangeable.
