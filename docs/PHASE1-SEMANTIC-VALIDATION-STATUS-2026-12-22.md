@@ -86,3 +86,10 @@ The current synthetic smoke campaign is not the held-out semantic benchmark. No 
 **NO-GO:** do not claim SGF semantic superiority, memory savings, end-to-end inference improvement, or proceed to live TensorFold/Strata/llm.asm runtime integration on the basis of these smoke tests.
 
 The next meaningful evidence milestone is the held-out evaluation of the SGF vector field against exact-vector retrieval using a pinned, documented embedding model.
+
+
+## 7. Automated full-corpus campaign
+
+A manual GitHub Actions workflow is now prepared at `.github/workflows/phase1-semantic-evaluation.yml`. Once merged, it can run the default 200-session corpus, generate pinned `multilingual-e5-small` embeddings, execute held-out lexical baselines, sweep SGF field capacities 1/4/8/16/24/32 against exact-vector retrieval, and upload the full reproducibility bundle as an Actions artifact.
+
+The workflow has not yet been dispatched. Its output will be the first full held-out semantic campaign; CI smoke fixtures above remain wiring-only evidence.

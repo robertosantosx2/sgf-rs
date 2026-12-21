@@ -29,6 +29,8 @@ jobs:
           components: rustfmt, clippy
       - name: Formatting check
         run: cargo fmt --all -- --check
+      - name: Validate Phase 1 manual workflow YAML
+        run: ruby -e 'require "yaml"; YAML.load_file(".github/workflows/phase1-semantic-evaluation.yml")'
       - name: Phase 1 corpus generator tests
         run: python3 -m unittest discover -s research/phase1/corpus -p 'test_*.py' -v
       - name: Phase 1 evaluation harness tests
