@@ -55,6 +55,7 @@ name = "sgf-recall"
 version = "0.1.0"
 dependencies = [
  "sgf-core",
+ "sgf-field",
 ]
 
 [[package]]
