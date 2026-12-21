@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/robertosantosx2/sgf-rs/research/phase1/schemas/retrieval-result.schema.json",
+  "title": "SGF-RS Phase 1 retrieval result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "query_id", "arm", "ranked_record_ids", "ranked_fact_ids", "latency_ns", "adapter_kind"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "query_id": {"type": "string", "minLength": 1},
+    "arm": {"type": "string", "minLength": 1},
+    "ranked_record_ids": {"type": "array", "items": {"type": "string"}},
+    "ranked_fact_ids": {"type": "array", "items": {"type": "string"}},
+    "latency_ns": {"type": "integer", "minimum": 0},
+    "adapter_kind": {"enum": ["native_rust", "reference_python", "baseline"]}
+  }
+}
