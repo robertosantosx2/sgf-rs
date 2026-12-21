@@ -1,281 +1,231 @@
-# SGF — revisión algorítmica, hipótesis matemáticas y auditoría de implementación
+# SGF Algorithm Review: Mathematical Hypotheses and Implementation Audit
 
-**Estado:** análisis de diseño; no es una reproducción del algoritmo original.  
-**Relacionado:** [README SGF](README.md) · [arXiv:2612.17084](https://arxiv.org/abs/2612.17084)  
-**Candidato clean-room comunicado:** [data2json/sgf](https://github.com/data2json/sgf) (pendiente de inspección de fuentes; no se atribuyen aquí detalles no verificados).  
-**Fecha de revisión:** 2026-12-14.
+**Status:** independent design analysis; not a reproduction of the complete reference algorithm.
+**Reviewed:** 2026-12-21.
+**Primary reference:** Curtis Siemens, [arXiv:2612.17084](https://arxiv.org/abs/2612.17084).
+**Related exact-KV work:** Chaofan Ling et al., [arXiv:2612.16206](https://arxiv.org/abs/2612.16206).
+**Engineering reference:** [data2json/sgf](https://github.com/data2json/sgf), a separate clean-room implementation.
 
-## 1. Qué afirma SGF y qué problema resuelve
+## 1. Problem statement and scope
 
-En autoregressive decoding, el KV cache almacena para cada capa y posición las claves y valores producidos durante el prefill/decode. Para una arquitectura decoder densa, una aproximación habitual del coste es:
+During autoregressive inference, a conventional transformer KV cache stores keys and values for retained token positions across attention layers. For a dense decoder, a first-order estimate is:
 
-\[
+$$
 B_{KV} \approx 2 \cdot L \cdot T \cdot H_{kv} \cdot D_h \cdot b
-\]
+$$
 
-donde L es el número de capas, T los tokens conservados, H_kv las cabezas KV, D_h la dimensión por cabeza y b los bytes por elemento. La fórmula no incluye alineación, allocator overhead, metadatos, bloques de paginación, scratch ni duplicados temporales.
+where L is the number of layers, T is the number of retained tokens, H_kv is the number of KV heads, D_h is the head dimension, and b is bytes per element. This estimate excludes alignment, allocator overhead, page metadata, scratch buffers, temporary copies, replicated blocks and non-attention recurrent state.
 
-SGF propone que el estado de atención residente deje de crecer linealmente con T. Conserva una ventana exacta reciente y resume historia más antigua en una representación de capacidad fija; por separado persiste detalles históricos que podrían necesitarse después. El método pretende que el modelo continúe atendiendo a una memoria condensada y que los datos puntuales se recuperen como estados KV cuando sean relevantes.
+Siemens's SGF proposal aims to bound the resident historical representation while preserving exact details separately for retrieval. This is not equivalent to a sliding window: older history is represented in semantic structures rather than simply discarded. The paper's "unmodified model" claim concerns model weights; it does not mean that attention state construction, position mapping, or runtime integration are unchanged.
 
-La afirmación de “unmodified model” se interpreta como pesos sin alterar. No implica que el runtime, la política de posiciones ni la construcción del estado de atención sean idénticos al baseline.
+SGF-RS is an independent Rust research implementation of selected data structures and hypotheses. It is not a production inference runtime and does not yet extract or restore native model K/V.
 
-## 2. Campo residente: modelo conceptual
+## 2. Resident field: data model and mathematical approximation
 
-### 2.1 Ventana exacta y wells
+### 2.1 Exact recent window and semantic wells
 
-La separación funcional que debemos implementar y medir es:
+The conceptual resident state distinguishes:
 
-- **Recent/exact window:** posiciones más recientes retenidas en forma KV convencional, sin compresión.
-- **Wells/centroids:** slots residentes que representan grupos de posiciones antiguas.
-- **Mass:** número o peso efectivo de tokens representados por cada well.
-- **Representative position:** posición asignada al well dentro del frame rotatorio permitido.
-- **Provenance:** referencias a los tokens/segmentos originales de los que procede el well.
+- **Recent exact window:** recent observations retained without semantic compression.
+- **Wells/centroids:** bounded slots representing groups of older observations.
+- **Mass:** represented token count or effective multiplicity.
+- **Representative position:** a position used when the well is presented to attention.
+- **Dispersion:** statistics describing information lost by aggregation.
+- **Provenance:** references to the original source records and token ranges.
 
-Un slot no debe ser solo un vector. Debe contener, como mínimo, K/V por capa o una referencia a la representación compartida, masa, posición, intervalo/fuentes, versión de algoritmo, estado de fidelidad y estadísticas de dispersión. Si la implementación agrega por capa, el layout debe reflejarlo explícitamente.
+A well is not just a vector. A model-facing implementation would need a versioned per-layer/per-head layout, key and value representation, mass, position, source lineage, fidelity, dispersion and algorithm version. SGF-RS currently uses a vector-level prototype; it does not implement the complete model-facing layout.
 
-### 2.2 Centroides ponderados y bias de masa
+### 2.2 Weighted centroids and log-mass correction
 
-Una hipótesis matemática natural para un grupo C_i de m_i claves es:
+For a group C_i containing m_i keys and values, a natural weighted centroid is:
 
-\[
+$$
 \mu_i = \frac{1}{m_i}\sum_{j\in C_i} k_j,
 \qquad
 \nu_i = \frac{1}{m_i}\sum_{j\in C_i} v_j
-\]
+$$
 
-y una atención aproximada con logit ajustado:
+A representative attention logit can include multiplicity:
 
-\[
+$$
 s_i(q) = q^T\mu_i + \ln(m_i)
-\]
+$$
 
-\[
+and a corresponding normalized output:
+
+$$
 \operatorname{Attn}_{SGF}(q) =
 \frac{\sum_i e^{s_i(q)}\nu_i}
 {\sum_i e^{s_i(q)}}
-\]
+$$
 
-El término ln(m_i) compensa que un slot represente múltiples tokens: si todas las claves del grupo fueran idénticas, la suma de sus contribuciones al softmax sería exactamente equivalente a añadir ln(m_i) al logit del representante. Para claves distintas, sustituir el conjunto por su centroide no es una identidad exacta: el error depende de la dispersión del grupo y de la consulta q. Por ello, mass bias no restaura la información perdida ni garantiza equivalencia de atención.
+The log-mass term is exactly equivalent to summing repeated identical-key contributions when every key in the group is identical. With heterogeneous keys, the centroid does not preserve the original set of logits. The correction does not reconstruct the lost key distribution and does not guarantee equivalent attention.
 
-**Implicación de diseño:** registrar dispersión intra-well y medir error de atención frente al KV original. Los merges de grupos heterogéneos deben penalizarse o evitarse. El merge cost no puede reducirse a distancia euclídea sin validar geometría, capa, cabeza y distribución de consultas.
+**Implementation consequence:** measure intra-well dispersion and compare candidate attention against a full-KV reference. A low centroid distance alone is not a sufficient merge criterion.
 
-### 2.3 Merge cost: lo conocido y lo desconocido
+### 2.3 Merge cost: published facts versus independent hypotheses
 
-El paper describe merges y centroides ponderados, pero no publica la función completa de coste ni todos los parámetros. No debemos inventar una fórmula y presentarla como la original.
+The paper describes weighted aggregation and merging but does not publish every implementation detail or a complete parameterized merge-cost formula. SGF-RS must not invent one and attribute it to Siemens.
 
-Para una implementación experimental independiente, evaluar por ablación varios términos:
+Independent candidate cost terms include:
 
-- distancia entre centroides K, normalizada por capa/cabeza;
-- dispersión de claves y valores dentro de cada well;
-- diferencia de posición/segmento y preservación de orden;
-- masa de cada grupo y desequilibrio tras el merge;
-- similitud de activación bajo un conjunto de consultas de calibración;
-- impacto medido en atención/salida sobre un corpus de replay.
+- normalized key-centroid distance;
+- value-centroid distance;
+- within-well key and value dispersion;
+- representative-position gap and ordering constraints;
+- mass imbalance;
+- layer/head-specific activation similarity under calibration queries;
+- measured attention/output error on a replay corpus.
 
-La política de merge debe ser determinista para una misma secuencia y configuración, o registrar semillas/orden de actualización. Debe soportar rollback desde el registro orbital si un merge degrada demasiado la calidad.
+The current SGF-RS merge-cost weights are engineering hypotheses. They are configurable and deterministic, but that does not make them paper parameters. Any future change must include ablations and report worst-case as well as mean error.
 
-## 3. RoPE y frame de posiciones acotado
+## 3. RoPE and bounded position frames
 
-### 3.1 Pre-RoPE no es un detalle opcional
+### 3.1 Why pre-RoPE representation matters
 
-En arquitecturas RoPE, la rotación posicional se aplica a las queries/keys según la posición. Si se agrupan claves ya rotadas de posiciones distintas, el promedio mezcla vectores en marcos posicionales diferentes. El diseño descrito como pre-RoPE sugiere agrupar la representación de clave antes de aplicar la rotación de posición al representante.
+In RoPE-based models, key vectors are rotated according to token position. Averaging already-rotated keys from different positions mixes vectors expressed in different positional frames. A design that aggregates pre-RoPE keys and rotates the representative at read time avoids that particular phase-mixing error.
 
-Para un well con clave base mu_i y posición representativa p_i, el runtime aplicaría la transformación rotatoria correspondiente a p_i al materializar la clave en atención. La query continúa usando la posición del token actual. El valor normalmente no recibe la misma rotación RoPE, pero esto debe verificarse por arquitectura/backend.
+This is still not a complete solution. The runtime must define the exact RoPE variant, rotary dimensions, scaling, position origin, partial-rotary behavior, and query/key transformations for each model family. Values usually do not receive the same RoPE rotation, but this must be verified for the target architecture.
 
-### 3.2 El frame acotado y sus riesgos
+### 3.2 Bounded positions are a transformation, not free extrapolation
 
-Mapear millones de posiciones históricas a un rango rotatorio entrenado evita usar índices fuera del rango nominal, pero no hace que el modelo haya sido entrenado con esa historia comprimida. Además, el mapeo altera distancias relativas entre tokens/wells. RoPE codifica relaciones posicionales; limitar las posiciones exige definir:
+Mapping a very long history into a bounded read frame may keep presented positions within the model's trained range. It does not mean the model was trained on the compressed history or that original relative distances remain unchanged.
 
-- orden monotónico de los representantes;
-- política de asignación de posiciones y colisiones;
-- preservación de la ventana local exacta;
-- separación entre posiciones recientes y wells históricos;
-- comportamiento al llenar el frame y al consolidar nuevos grupos;
-- tratamiento de escalados RoPE específicos (theta, scaling, YaRN/otros);
-- máscaras causales y reglas de atención entre wells y ventana.
+A correct design must define:
+- monotonic ordering of representative positions;
+- collision handling and spacing;
+- exact adjacency of the recent window to the current query;
+- separation between anchor, historical wells, bridge and recent window;
+- behavior when the frame is full and additional merges occur;
+- causal masks and interaction between recalled material and wells;
+- model-specific RoPE scaling and hybrid-attention semantics.
 
-La compresión temporal no equivale a extrapolación posicional gratuita. Debemos probar tareas sensibles al orden, distancia, recencia y repetición, además de needle retrieval.
+Tests must include ordering, recency, repeated facts, temporal relations and multi-hop tasks, not only needle retrieval.
 
-## 4. Orbital Memory: persistencia y escritura
+**SGF-RS status:** RoPE transformation, bounded position mapping and causal-mask integration are not implemented.
 
-### 4.1 Por qué surprisal no basta por sí solo
+## 4. Orbital Memory: exact source persistence
 
-Surprisal de un token puede expresarse como:
+### 4.1 Surprisal is not the same as future importance
 
-\[
+A common surprisal expression is:
+
+$$
 I_t = -\log p(x_t\mid x_{<t})
-\]
+$$
 
-Un gate basado en surprisal prioriza material inesperado para el modelo, pero “inesperado” no es sinónimo de “importante para el futuro”. Un número de factura puede ser poco sorprendente; una frase novedosa puede no volver a ser útil. El paper no publica todos los gates/umbrales de escritura.
+Surprisal can identify unexpected material, but unexpected does not mean useful later. A low-surprisal identifier, date or explicit user fact may be important; a surprising phrase may never matter again.
 
-Diseñar una política experimental separando señales:
+An independent write policy may evaluate:
+- surprisal and novelty;
+- named entities, dates, quantities and identifiers;
+- explicit facts and durable preferences;
+- provenance and confidence;
+- sensitivity/privacy signals;
+- storage budget, duplication and retention cost.
 
-- surprisal token/segmento;
-- entidades, fechas, cantidades, identificadores y nombres propios;
-- afirmaciones explícitas del usuario y preferencias duraderas;
-- novedad frente a lo ya persistido;
-- estabilidad/confianza y sensibilidad/privacidad;
-- coste de almacenamiento y presupuesto de escritura.
+The current SGF-RS write gate receives caller-supplied signals. It is not a model-derived surprisal extractor or a privacy classifier.
 
-No guardar secretos ni información sensible por defecto. La política de retención, cifrado, borrado y exportación es parte del producto, no un detalle de SQLite.
+### 4.2 Record contract
 
-### 4.2 Registro orbital mínimo
+A production-oriented source record should identify:
+- stable record/session identity and token range;
+- exact source bytes or token IDs, subject to privacy policy;
+- tokenizer and model revision where relevant;
+- causal order and timestamps;
+- source checksum and schema version;
+- write-gate signals and decision reason;
+- provenance, retention and deletion state;
+- any tensor payload as a separate typed object with model/runtime geometry.
 
-Cada registro debería incluir:
+The current append-only store has versioned framing and an accidental-corruption checksum. It does not provide authenticated integrity, encryption, deletion, compaction, multi-process writer coordination or complete crash recovery. It must not be used as a production sensitive-data store.
 
-- ID estable, sesión/conversación y rango de tokens;
-- texto/token IDs originales cuando la política lo permita;
-- hash/checksum y versión del tokenizer;
-- timestamps y orden causal;
-- capa/modelo/arquitectura/versión de pesos cuando se persistan KVs;
-- payload exacto o referencia a archivo de KVs;
-- señales de gate y razón de escritura;
-- índices lexical/semántico y referencias de procedencia;
-- política de expiración/retención y estado de borrado.
+## 5. Orbital Recall and exact KV rehydration
 
-SQLite puede servir como catálogo/transacción/índice inicial; no debe asumirse que sea el formato óptimo para payloads tensoriales grandes. Comparar blobs, archivos append-only, mmap y formatos chunked, midiendo write amplification, fsync, recuperación y concurrencia.
+### 5.1 Three different operations
 
-## 5. Orbital Recall y rehidratación KV
+Do not conflate:
 
-### 5.1 Distinción crítica: texto exacto frente a KV exacto
+1. retrieving original text/token IDs from persistent storage;
+2. recomputing K/V from those tokens;
+3. restoring the same K/V tensors generated in their original causal context.
 
-Hay tres operaciones diferentes:
+The first can be exact if the source record is intact. The second does not automatically reproduce the third: hidden states and K/V for a segment depend on its preceding causal context and model configuration. Re-prefilling an isolated fragment may produce different K/V.
 
-1. Recuperar el texto/token IDs originales desde disco.
-2. Recalcular KVs con los pesos originales.
-3. Recuperar los mismos KVs que se produjeron en el contexto causal original.
+Exact restoration requires either preserving the original K/V tensors with their complete layout and positional semantics, or preserving enough causal state to reproduce the original prefill exactly. A runtime adapter must validate layer/head geometry, GQA/MQA grouping, dtype/quantization, strides, RoPE, position, causal extent and model/runtime identity.
 
-La primera es exacta si el registro está íntegro. La segunda no garantiza la tercera: las activaciones/KVs de un segmento dependen del contexto causal previo y de la arquitectura. Reprocesar el fragmento aislado puede producir KVs diferentes. Para una restauración realmente exacta se necesita almacenar los KVs originales (incluyendo capas, cabezas, posiciones y precisión), o conservar suficiente estado causal para reproducir exactamente el prefill original.
+A centroid or text record is not an exact KV snapshot.
 
-Si los KVs se guardan antes de RoPE, la rehidratación necesita también la semántica posicional original y el mismo esquema de rotación. Si se guardan después de RoPE, deben respetarse exactamente las posiciones/máscaras del runtime que los generó. Un KV no es intercambiable entre modelos, revisiones de pesos, tokenizers, layouts o configuraciones RoPE.
+### 5.2 Recall quality is a separate research problem
 
-### 5.2 El scoring de recall es una incógnita importante
+The paper does not disclose every detail of the recall scoring implementation. An independent scorer must be evaluated using:
+- recall@k and precision@k;
+- false-positive and ambiguous-entity rates;
+- latency p50/p95 and bytes read;
+- recall budget and rehydration cost;
+- duplicate, contradictory and superseded facts;
+- downstream answer quality and source attribution.
 
-El paper no expone el scoring completo. Una política de recall independiente debe medir por separado:
+Lexical overlap is a baseline, not semantic retrieval. The current SGF-RS recall implementation is explicitly lexical.
 
-- recall@k del fragmento correcto;
-- precisión@k y falsos positivos;
-- consultas ambiguas y entidades homónimas;
-- latencia p50/p95 y coste de lectura;
-- presupuesto de tokens/slots rehidratados;
-- duplicados, contradicciones y actualización de hechos;
-- efecto causal en la respuesta final.
+### 5.3 Runtime insertion contract
 
-Candidatos de señales para una heurística propia: similitud semántica, coincidencia lexical/entidad, tipo de consulta, intervalo temporal, prominencia del hecho, confianza/procedencia y coste de rehidratación. Mantener el scorer como módulo aislado y versionado.
+Reintroducing K/V into attention must preserve:
+- tensor layout and strides;
+- causal position and mask;
+- RoPE transformation;
+- GQA/MQA mapping;
+- quantization scales and metadata;
+- stream ordering, page-table publication and buffer lifetime;
+- graph-capture constraints and scratch-buffer ownership.
 
-### 5.3 Cómo se inyecta la memoria
+A system that compiles and generates text has not thereby demonstrated correct causal restoration.
 
-El claim distintivo es que el recall reintroduce estados KV en vez de añadir un bloque de texto al prompt. Eso no es RAG clásico, pero sigue existiendo una búsqueda/selección sobre un almacén externo. La diferencia es la interfaz de integración: estados de atención en lugar de texto recuperado.
+## 6. Related KV research: complementary mechanisms
 
-Hay que demostrar que la inserción respeta:
-- layout y stride KV del motor;
-- causalidad y máscara;
-- posiciones RoPE;
-- orden de secuencia;
-- GQA/MQA y cabezas compartidas;
-- cuantización/precisión y escalas;
-- CUDA Graphs, paginación y buffers de scratch;
-- sincronización CPU/GPU y vida útil de buffers.
+The LEONES portfolio contains distinct lines:
 
-Un recall que modifique KVs sin preservar estas invariantes puede compilar y generar texto, pero producir resultados semánticamente inválidos.
+- **CoRE:** coordinates logical exact-block identity and physical residency across instances/tiers.
+- **APP:** detects prefix rewrites and ranks inactive exact-block candidates.
+- **KVarN:** compresses the stored K/V representation.
+- **QSA and sparse attention:** reduce the set of KV entries read for attention; they do not necessarily reduce the allocated KV footprint.
+- **Paged/radix caches:** manage block allocation, prefix reuse, references and copy-on-write.
+- **Tiering/persistence:** move or preserve native state across HBM, host and storage.
+- **SGF:** maintains an approximate bounded semantic representation plus separate exact source records and recall.
 
-## 6. Auditoría del clean-room data2json/sgf
+These mechanisms can be composed only through explicit compatibility and ownership contracts. They must not be collapsed into a single "KV compression" feature.
 
-URL indicada: https://github.com/data2json/sgf
+See [KV-RESEARCH-PORTFOLIO.md](../docs/KV-RESEARCH-PORTFOLIO.md) for the LEONES inventory and dated source records.
 
-El usuario informa que el proyecto contiene PyTorch + Triton, SPEC.md, un módulo heurístico independiente, almacenamiento SQLite y pruebas con Qwen3.5-0.8B híbrido. Son pistas valiosas para una inspección prioritaria, pero **en esta revisión no se ha podido recuperar el contenido del repositorio a través de la conexión GitHub**. La búsqueda de código tampoco devolvió archivos. Por tanto, todos los detalles de implementación, licencia, métricas y commits permanecen **USER-REPORTED / UNVERIFIED** hasta inspección directa.
+## 7. Engine integration principles
 
-Auditoría obligatoria antes de adoptar código o cifras:
+SGF-RS is a policy/control-plane prototype. The engine owns native K/V tensors, page tables, physical buffers, pins, synchronization and reclamation.
 
-1. Confirmar repositorio, autoría, commits, fechas, tags y licencia en el árbol real.
-2. Leer SPEC.md y mapear cada requisito a una función/test.
-3. Leer heuristics.py y separar heurísticas propias de afirmaciones atribuidas al paper.
-4. Inspeccionar kernel Triton, layout, dtypes, strides, sincronización y compatibilidad.
-5. Confirmar qué significa “16.6 MB”: capas globales, solo tensores SGF, pico o steady-state, y si excluye otras capas KV.
-6. Reproducir la medición flat-VRAM con baseline y profiler.
-7. Determinar si Qwen3.5-0.8B usa atención híbrida y qué capas/paths cubre la cifra.
-8. Ejecutar tests de exactitud, recall, reinicio, corrupción, concurrencia y degradación.
-9. Verificar Apache-2.0 y avisos adicionales; revisar independencia respecto del texto/código patent-pending.
-10. Registrar hashes y artefactos de las ejecuciones.
+- **TensorFold:** observe its prompt radix store, family KV pool, leases, page tickets and tier manager. The SGF adapter is currently a host-side read-only projection, not a live Vulkan observer.
+- **Strata:** observe conversation checkpoints, per-layer K/V metadata, unchanged-prefix extents, stage ownership and pending-copy state. The SGF adapter is metadata-only; it does not release native checkpoint resources.
+- **llm.asm:** observe scheduler work rows, slot versions and native page/prefix outcomes. The SGF adapter is pointer-free and has no NASM producer, FFI or executor hook.
 
-**No extrapolar** un resultado de capas globales en un modelo híbrido a todo el KV de un modelo denso. El número de bytes, capas cubiertas y tipo de atención deben figurar en cada resultado.
+A common policy must not invent a universal page size. TensorFold family pages, Strata QSA pages, KVarN canonical tiles and llm.asm scheduler pages have different geometry and ownership semantics.
 
-## 7. Interpretación de resultados publicados
+## 8. Required validation ladder
 
-Los valores aportados para Gemma 4 E2B (19 MB, RULER 87.1/86.3/80.7/82.4, conversaciones de 20.000 turnos y 71% en 424 preguntas) son resultados reportados por el autor del paper. Deben conservarse con el modelo, longitud, harness y condiciones exactas.
+1. **Mathematical reference:** compare semantic attention with full attention over deterministic synthetic inputs.
+2. **Numerical robustness:** finite values, extreme magnitudes, mass overflow, dimensions, dispersion and deterministic merges.
+3. **Storage correctness:** truncation, corruption, partial writes, reopen and failure rollback.
+4. **APP correctness:** prompt LCP rewrites, obsolete suffixes, shared blocks, active pins and deterministic portfolio updates.
+5. **CoRE correctness:** multiple replicas, generation fencing, source pins, failed transfer, last-copy protection and reconciliation.
+6. **Simulator validity:** paired traces, prefix-closed hits, policy ablations and explicit cost-unit semantics.
+7. **Native observer:** engine-owned lifecycle events, stable generations and bounded telemetry; no tensor ownership transfer.
+8. **Runtime restore:** differential tests against the native engine, including causal and positional correctness.
+9. **Model quality:** held-out long-context and conversation benchmarks with fixed model, tokenizer, prompts, seeds and scoring.
+10. **Performance:** measured memory by tier, TTFT, prefill/decode, transfer overhead and CPU/GPU utilization.
 
-No mezclar:
-- memoria residente SGF con RAM/VRAM total;
-- score RULER con exactitud factual general;
-- recuperación correcta del orbital store con respuesta correcta del modelo;
-- longitud total histórica con contexto simultáneo del KV;
-- una conversación sintética con un agente real que usa herramientas, cambia archivos y necesita estado operacional.
+No stage may be inferred from another. In particular, a passing Rust build or simulator is not hardware, model-quality, or serving evidence.
 
-La cifra 333/424 se refiere, según el resumen proporcionado, a casos donde orbital recall entregó el valor correcto; el 71% es la tasa de respuestas correctas del modelo. Son métricas distintas y deben mantenerse separadas.
+## 9. Review conclusion
 
-## 8. Plan experimental LEONES
+SGF-RS currently contains useful, independently testable foundations: bounded exact-source storage, a vector semantic-field prototype, lexical recall, initial APP logic, exact-KV identity/residency models, deterministic simulators, telemetry codecs and host-side engine projections.
 
-### Fase A — Verificación del algoritmo
+The central unresolved research challenge is not simply to reduce a memory counter. It is to preserve enough useful history, maintain exact source provenance, recover information under strict causal/runtime constraints, and demonstrate that quality and latency remain acceptable.
 
-- Transcribir las operaciones descritas por el paper a pseudocódigo.
-- Marcar cada elemento como PAPER-SPECIFIED, PAPER-UNDERSPECIFIED, CLEANROOM-IMPLEMENTED o LEONES-DESIGN.
-- Identificar las decisiones no publicadas: merge cost, write gates, recall score, frame mapping, slot allocation y consolidación.
-- No rellenar huecos silenciosamente.
-
-### Fase B — Microbench matemático
-
-Antes de conectar un LLM, comparar atención exacta con atención agrupada sobre tensores sintéticos y KVs capturados:
-- grupos de claves idénticas: verificar el caso donde ln(m) produce equivalencia;
-- grupos con ruido controlado: medir error frente a dispersión;
-- grupos multimodales: medir cuándo un centroide colapsa clusters distintos;
-- posiciones RoPE: medir error por remapeo;
-- distintas masas y tamaños de ventana.
-
-Esto permite aislar error algorítmico del error del modelo.
-
-### Fase C — Prototipo de memoria
-
-Implementar persistencia exacta y procedencia primero. El agregador aproximado no debe borrar el original. Construir un replay determinista para comparar atención/KV antes y después de consolidar.
-
-### Fase D — Modelo y runtime
-
-Elegir modelo denso y arquitectura de atención simple como primer control, y después modelo híbrido. No comenzar por el híbrido como único caso, porque complica atribuir qué parte del cache se ha comprimido. Para TensorFold, el port de PyTorch/Triton a Zig/CUDA no debe darse por trivial: reutilizar SPEC/fixtures si la licencia lo permite, pero diseñar una implementación nativa compatible con sus contratos y allocator.
-
-### Fase E — Carga agentiva
-
-Tras RULER y tests controlados, usar trazas reproducibles de agente: hechos de pasada, cambios de archivos, decisiones, nombres de herramientas, resultados de comandos y contradicciones/actualizaciones. Medir recuperación correcta y acción correcta por separado. Una memoria útil para agentes debe conservar provenance y estado operacional, no solo semejanza semántica.
-
-## 9. Criterios de promoción a TensorFold
-
-No integrar en upstream hasta demostrar:
-
-- backend opcional; KV convencional sigue siendo default y fallback;
-- ninguna pérdida silenciosa de contexto o persistencia;
-- soporte explícito por arquitectura, no detección optimista;
-- tests de RoPE, GQA/MQA, máscara causal y rehidratación;
-- mediciones de memoria total y residente desglosadas;
-- benchmark A/B con mismo modelo, prompts, tokens y hardware;
-- degradación de calidad acotada y publicada;
-- licencia/IP revisadas y atribución limpia;
-- compatibilidad con scratch diferido, CUDA Graphs y allocator de TensorFold.
-
-## 10. Registro de certeza
-
-| Afirmación | Estado en LEONES |
-|---|---|
-| El paper propone campo residente, orbital memory y recall | PAPER-REPORTED |
-| 19 MB en Gemma 4 E2B hasta 4M | PAPER-REPORTED; no reproducido |
-| logit mass bias ln(M_i) | USER-SUPPLIED DETAIL; verificar en el texto completo y ecuaciones |
-| clean-room data2json/sgf usa PyTorch/Triton/SQLite | USER-REPORTED; repositorio no inspeccionado |
-| 16.6 MB en capas globales de Qwen3.5-0.8B | USER-REPORTED; benchmark no reproducido |
-| Apache-2.0 del clean-room | USER-REPORTED; revisar LICENSE del commit exacto |
-| Algoritmo de merge/write/recall completo | NO PUBLICADO / NO VERIFICADO |
-| Integración TensorFold | NO IMPLEMENTADA |
-| Compatibilidad Qwen/Gemma/Llama | NO DEMOSTRADA |
-
-## Referencias
-
-- Paper y PDF: https://arxiv.org/abs/2612.17084 · https://arxiv.org/pdf/2612.17084
-- Clean-room indicado: https://github.com/data2json/sgf
-- Paper indexado en Hugging Face: https://huggingface.co/papers/2612.17084
-- TensorFold: https://github.com/ashhart/TensorFold
+The next implementation steps must be driven by explicit numerical error budgets, runtime-owned lifecycle hooks, reproducible traces and model-level evidence. Do not promote a hypothesis into a default policy because its simulator or unit tests pass.
