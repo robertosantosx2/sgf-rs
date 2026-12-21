@@ -1,6 +1,6 @@
 import unittest
 
-from evaluate import evaluate_query, lexical_score, rank_lexical, session_partition
+from evaluate import evaluate_query, lexical_score, rank_lexical, session_partition, summarize
 
 
 class EvaluationTests(unittest.TestCase):
