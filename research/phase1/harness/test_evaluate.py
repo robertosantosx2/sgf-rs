@@ -27,6 +27,18 @@ class EvaluationTests(unittest.TestCase):
         self.assertTrue(result["false_positive"])
         self.assertFalse(result["answer_supported"])
 
+    def test_full_context_does_not_report_retrieval_abstention_metrics(self):
+        query = {
+            "query_id": "q", "session_id": "s", "distance_bucket": "absent",
+            "expected_fact_ids": [], "expected_answers": [], "answerable": False,
+        }
+        retrieved = [{"record_id": "r", "facts": [{"fact_id": "f", "answer": "secret"}]}]
+        result = evaluate_query(query, retrieved, 1, retrieval_policy=False)
+        self.assertIsNone(result["false_positive"])
+        self.assertIsNone(result["abstained"])
+        self.assertIsNone(result["answer_supported"])
+        self.assertIsNone(summarize([result])["unanswerable_false_positive_rate"])
+
 
 if __name__ == "__main__":
     unittest.main()
