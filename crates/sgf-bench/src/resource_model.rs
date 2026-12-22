@@ -11,7 +11,6 @@ pub struct ResourceBytes(u64);
 
 impl ResourceBytes {
     /// Creates a byte count from an unsigned number of bytes.
-    #[must_use]
     pub const fn new(bytes: u64) -> Self {
         Self(bytes)
     }
@@ -44,7 +43,6 @@ pub struct BlockId(u64);
 
 impl BlockId {
     /// Creates a block identity.
-    #[must_use]
     pub const fn new(value: u64) -> Self {
         Self(value)
     }
@@ -83,7 +81,6 @@ pub struct BlockFootprint {
 
 impl BlockFootprint {
     /// Creates a footprint with explicit payload and overhead byte counts.
-    #[must_use]
     pub const fn new(
         payload: ResourceBytes,
         metadata_overhead: ResourceBytes,
@@ -116,13 +113,11 @@ pub struct ResourceBudget {
 
 impl ResourceBudget {
     /// Creates a budget with explicit host RAM, VRAM, and storage capacities.
-    #[must_use]
     pub const fn new(ram: ResourceBytes, vram: ResourceBytes, storage: ResourceBytes) -> Self {
         Self { ram, vram, storage }
     }
 
     /// Returns the capacity assigned to one resource tier.
-    #[must_use]
     pub const fn capacity(self, tier: ResourceTier) -> ResourceBytes {
         match tier {
             ResourceTier::Ram => self.ram,
@@ -143,7 +138,6 @@ pub struct ResourceUsage {
 
 impl ResourceUsage {
     /// Returns occupancy for one resource tier.
-    #[must_use]
     pub const fn bytes(self, tier: ResourceTier) -> ResourceBytes {
         match tier {
             ResourceTier::Ram => self.ram,
@@ -237,7 +231,6 @@ pub struct ResourceLedger {
 
 impl ResourceLedger {
     /// Creates an empty ledger with fixed per-tier capacities.
-    #[must_use]
     pub fn new(budget: ResourceBudget) -> Self {
         Self {
             budget,
@@ -308,13 +301,11 @@ impl ResourceLedger {
     }
 
     /// Returns the fixed capacity limits.
-    #[must_use]
     pub const fn budget(&self) -> ResourceBudget {
         self.budget
     }
 
     /// Returns current and peak occupancy.
-    #[must_use]
     pub const fn snapshot(&self) -> ResourceSnapshot {
         ResourceSnapshot {
             current: self.current,
