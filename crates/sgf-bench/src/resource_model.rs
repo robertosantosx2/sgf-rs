@@ -62,6 +62,7 @@ pub enum ResourceTier {
 
 /// Payload and explicit per-block overhead, all expressed in bytes.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
 #[must_use]
 pub struct BlockFootprint {
     /// Exact KV payload bytes.
@@ -73,6 +74,12 @@ pub struct BlockFootprint {
 }
 
 impl BlockFootprint {
+    /// Creates a footprint with explicit payload and overhead byte counts.
+    #[must_use]
+    pub const fn new(payload: ResourceBytes, metadata_overhead: ResourceBytes, allocator_overhead: ResourceBytes) -> Self {
+        Self { payload, metadata_overhead, allocator_overhead }
+    }
+
     /// Returns payload plus modeled overhead, or no value on integer overflow.
     #[must_use]
     pub fn total_bytes(self) -> Option<ResourceBytes> {
@@ -138,6 +145,7 @@ impl ResourceUsage {
 
 /// A point-in-time occupancy report, including high-water marks.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
 #[must_use]
 pub struct ResourceSnapshot {
     /// Current occupancy, including all modeled overhead.
@@ -277,11 +285,7 @@ mod tests {
     use super::*;
 
     fn footprint(payload: u64, metadata: u64, allocator: u64) -> BlockFootprint {
-        BlockFootprint {
-            payload: ResourceBytes::new(payload),
-            metadata_overhead: ResourceBytes::new(metadata),
-            allocator_overhead: ResourceBytes::new(allocator),
-        }
+        BlockFootprint::new(ResourceBytes::new(payload), ResourceBytes::new(metadata), ResourceBytes::new(allocator))
     }
 
     #[test]
