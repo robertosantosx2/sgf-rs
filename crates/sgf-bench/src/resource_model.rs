@@ -256,7 +256,7 @@ impl ResourceLedger {
             .ok_or(ResourceLedgerError::UnknownBlock(block))?;
         let used = self.current.bytes(allocation.tier);
         let next = used.checked_sub(allocation.total).ok_or(ResourceLedgerError::ArithmeticOverflow)?;
-        self.allocations.remove(&block);
+        self.allocations.remove(&block).ok_or(ResourceLedgerError::UnknownBlock(block))?;
         self.current.set(allocation.tier, next);
         Ok(allocation.total)
     }
