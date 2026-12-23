@@ -81,16 +81,8 @@ pub struct ResourceTimeline {
 impl ResourceTimeline {
     /// Creates an empty resource timeline.
     #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            first_tick: None,
-            last_tick: None,
-            current: ResourceUsage::default(),
-            peak: ResourceUsage::default(),
-            ram_byte_ticks: 0,
-            vram_byte_ticks: 0,
-            storage_byte_ticks: 0,
-        }
+    pub fn new() -> Self {
+        Self::default()
     }
 
     /// Records a ledger snapshot at a strictly increasing logical tick.
