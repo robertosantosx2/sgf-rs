@@ -14,8 +14,6 @@ pub enum ResourceTimelineError {
         /// Rejected timestamp.
         observed: u64,
     },
-    /// Time-weighted byte accumulation exceeded the u128 representation.
-    ArithmeticOverflow,
 }
 
 impl std::fmt::Display for ResourceTimelineError {
@@ -25,9 +23,6 @@ impl std::fmt::Display for ResourceTimelineError {
                 formatter,
                 "resource timeline tick {observed} is not after previous tick {previous}"
             ),
-            Self::ArithmeticOverflow => {
-                formatter.write_str("time-weighted resource accounting overflow")
-            }
         }
     }
 }
@@ -91,7 +86,7 @@ impl ResourceTimeline {
     ///
     /// # Errors
     ///
-    /// Returns an error for non-increasing timestamps or checked arithmetic overflow.
+    /// Returns an error when the supplied timestamp is not strictly increasing.
     pub fn record(
         &mut self,
         tick: u64,
@@ -110,17 +105,17 @@ impl ResourceTimeline {
                 next.ram_byte_ticks,
                 self.current.bytes(ResourceTier::Ram),
                 duration,
-            )?;
+            );
             next.vram_byte_ticks = integrate(
                 next.vram_byte_ticks,
                 self.current.bytes(ResourceTier::Vram),
                 duration,
-            )?;
+            );
             next.storage_byte_ticks = integrate(
                 next.storage_byte_ticks,
                 self.current.bytes(ResourceTier::Storage),
                 duration,
-            )?;
+            );
         } else {
             next.first_tick = Some(tick);
         }
@@ -147,17 +142,11 @@ impl ResourceTimeline {
     }
 }
 
-fn integrate(
-    accumulated: u128,
-    occupancy: ResourceBytes,
-    duration: u128,
-) -> Result<u128, ResourceTimelineError> {
-    let interval = u128::from(occupancy.get())
-        .checked_mul(duration)
-        .ok_or(ResourceTimelineError::ArithmeticOverflow)?;
-    accumulated
-        .checked_add(interval)
-        .ok_or(ResourceTimelineError::ArithmeticOverflow)
+fn integrate(accumulated: u128, occupancy: ResourceBytes, duration: u128) -> u128 {
+    // Every occupancy and the total elapsed duration are bounded by u64::MAX.
+    // Therefore the complete per-tier integral is at most u64::MAX squared,
+    // which is strictly smaller than u128::MAX.
+    accumulated + u128::from(occupancy.get()) * duration
 }
 
 fn max_usage(left: ResourceUsage, right: ResourceUsage) -> ResourceUsage {
@@ -235,6 +224,32 @@ mod tests {
         assert_eq!(result.byte_ticks(ResourceTier::Storage), 50);
         assert_eq!(result.peak.bytes(ResourceTier::Ram).get(), 100);
         assert_eq!(result.peak.bytes(ResourceTier::Vram).get(), 50);
+    }
+
+    #[test]
+    fn integrates_maximum_u64_occupancy_over_maximum_elapsed_ticks() {
+        let maximum = ResourceBytes::new(u64::MAX);
+        let full = ResourceUsage::new(maximum, maximum, maximum);
+        let mut timeline = ResourceTimeline::new();
+        timeline
+            .record(
+                0,
+                ResourceSnapshot {
+                    current: full,
+                    peak: full,
+                },
+            )
+            .expect("initial sample should be accepted");
+        timeline
+            .record(u64::MAX, ResourceSnapshot::default())
+            .expect("maximum elapsed duration should be accepted");
+
+        let expected = u128::from(u64::MAX) * u128::from(u64::MAX);
+        let result = timeline.snapshot();
+        assert_eq!(result.elapsed_ticks, u64::MAX);
+        assert_eq!(result.ram_byte_ticks, expected);
+        assert_eq!(result.vram_byte_ticks, expected);
+        assert_eq!(result.storage_byte_ticks, expected);
     }
 
     #[test]
