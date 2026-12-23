@@ -44,9 +44,15 @@ impl EventEnvelope {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RuntimeEvent {
     /// Runtime is ready and declares its exact compatibility manifest.
-    RuntimeStarted { manifest: CompatibilityManifest },
+    RuntimeStarted {
+        /// Exact compatibility manifest declared by the runtime.
+        manifest: CompatibilityManifest,
+    },
     /// A request session becomes visible to the policy layer.
-    SessionOpened { session_id: String },
+    SessionOpened {
+        /// Stable non-empty identifier of the newly visible request session.
+        session_id: String,
+    },
     /// A prompt and its canonical exact-prefix identities were observed.
     PromptObserved {
         /// Stable session identifier.
@@ -58,17 +64,23 @@ pub enum RuntimeEvent {
     },
     /// Engine confirms that a physical replica is fully published and valid.
     ReplicaPublished {
+        /// Exact logical block made available at the physical location.
         block: LogicalBlockId,
+        /// Physical replica fully written, verified, and published by the engine.
         location: ReplicaLocation,
     },
     /// Engine confirms a pin was acquired for one exact replica generation.
     PinAcquired {
+        /// Logical block whose replica was pinned.
         block: LogicalBlockId,
+        /// Exact physical replica generation protected from reclamation.
         location: ReplicaLocation,
     },
     /// Engine confirms a previously acquired pin was released.
     PinReleased {
+        /// Logical block whose replica pin was released.
         block: LogicalBlockId,
+        /// Exact physical replica generation whose pin was released.
         location: ReplicaLocation,
     },
     /// A transfer has started; source remains authoritative until commit.
@@ -86,19 +98,28 @@ pub enum RuntimeEvent {
     },
     /// Engine confirms destination verification and publication.
     TransferCommitted {
+        /// Identifier assigned when the transfer was started.
         transfer_id: u64,
+        /// Generation ticket observed by the engine when committing the transfer.
         observed_generation: u64,
     },
     /// Engine reports a failed or cancelled transfer.
-    TransferAborted { transfer_id: u64 },
+    TransferAborted {
+        /// Identifier assigned when the failed or cancelled transfer was started.
+        transfer_id: u64,
+    },
     /// Policy proposes reclaiming a replica; this is not physical eviction.
     EvictionProposed {
+        /// Logical block selected for possible eviction.
         block: LogicalBlockId,
+        /// Exact replica considered by policy; no physical release is implied.
         location: ReplicaLocation,
     },
     /// Engine confirms physical reclamation has completed.
     EvictionCommitted {
+        /// Logical block whose physical replica was reclaimed.
         block: LogicalBlockId,
+        /// Exact physical replica generation confirmed as released by the engine.
         location: ReplicaLocation,
     },
     /// APP submits a correlated request to consider one exact physical replica for eviction.
@@ -130,7 +151,10 @@ pub enum RuntimeEvent {
         location: ReplicaLocation,
     },
     /// A request session has ended.
-    SessionClosed { session_id: String },
+    SessionClosed {
+        /// Stable identifier of the session that ended.
+        session_id: String,
+    },
     /// Runtime is stopping; all arena-scoped handles become invalid.
     RuntimeStopped,
 }
