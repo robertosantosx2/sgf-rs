@@ -62,7 +62,7 @@ impl ResourceTimelineSnapshot {
     }
 }
 
-/// Integrates sampled occupancy using a piecewise-constant, left-continuous model.
+/// Integrates sampled occupancy using a piecewise-constant, right-continuous model.
 ///
 /// A sample at tick T describes occupancy from T until the next sample. The first
 /// sample establishes the initial state and contributes no duration by itself.
@@ -220,8 +220,12 @@ mod tests {
     #[test]
     fn integrates_piecewise_constant_occupancy_and_tracks_peaks() {
         let mut timeline = ResourceTimeline::new();
-        timeline.record(10, sample(100, 50, 0)).expect("first sample");
-        timeline.record(15, sample(40, 20, 10)).expect("second sample");
+        timeline
+            .record(10, sample(100, 50, 0))
+            .expect("first sample");
+        timeline
+            .record(15, sample(40, 20, 10))
+            .expect("second sample");
         timeline.record(20, sample(0, 0, 0)).expect("third sample");
 
         let result = timeline.snapshot();
@@ -251,7 +255,9 @@ mod tests {
     #[test]
     fn first_sample_establishes_a_baseline_without_inventing_elapsed_time() {
         let mut timeline = ResourceTimeline::new();
-        timeline.record(500, sample(64, 0, 0)).expect("first sample");
+        timeline
+            .record(500, sample(64, 0, 0))
+            .expect("first sample");
         let result = timeline.snapshot();
         assert_eq!(result.elapsed_ticks, 0);
         assert_eq!(result.byte_ticks(ResourceTier::Ram), 0);
