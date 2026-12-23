@@ -52,6 +52,10 @@ pub struct EventConsumer {
 ///
 /// The capacity must be greater than zero. Publishing uses `try_send`; it never
 /// waits for queue space or consumer progress.
+///
+/// # Errors
+///
+/// Returns [`QueueConfigError::ZeroCapacity`] when `capacity` is zero.
 pub fn bounded_event_queue(
     capacity: usize,
 ) -> Result<(EventProducer, EventConsumer), QueueConfigError> {
