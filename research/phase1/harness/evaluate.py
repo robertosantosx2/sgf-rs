@@ -93,7 +93,7 @@ def native_rank_session(binary: str, queries: list[dict], session_rows: list[dic
 
 def normalize_answer(value: str) -> str:
     """Normalize answer text conservatively for exact-match scoring."""
-    return " ".join(re.findall(r"\\w+", value.casefold()))
+    return " ".join(re.findall(r"\w+", value.casefold()))
 
 
 def evaluate_query(query: dict, retrieved: list[dict], top_k: int, retrieval_policy: bool = True) -> dict:
