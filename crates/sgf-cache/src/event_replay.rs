@@ -107,28 +107,42 @@ pub struct CorrelatedEvictionProposal {
 pub enum CorrelatedEvictionResponse {
     /// Request passed current CoRE validation; physical work is not yet committed.
     Accepted {
+        /// Correlation identifier of the accepted request.
         proposal_id: u64,
+        /// Active arena generation at admission.
         generation: u64,
+        /// CoRE sequence at admission.
         sequence: u64,
     },
     /// Exact target is currently pinned.
     RejectedPinned {
+        /// Correlation identifier of the rejected request.
         proposal_id: u64,
+        /// Active arena generation at rejection.
         generation: u64,
+        /// CoRE sequence at rejection.
         sequence: u64,
     },
     /// Proposal generation or sequence is no longer current.
     RejectedStale {
+        /// Correlation identifier of the stale request.
         proposal_id: u64,
+        /// Current arena generation, if a runtime is active.
         current_generation: Option<u64>,
+        /// Current CoRE sequence, if a runtime is active.
         current_sequence: Option<u64>,
     },
     /// Exact target was retired by the supplied authoritative event.
     Committed {
+        /// Correlation identifier of the committed request.
         proposal_id: u64,
+        /// Arena generation in which physical reclamation was committed.
         generation: u64,
+        /// Authoritative event sequence confirming reclamation.
         sequence: u64,
+        /// Exact logical block whose replica was reclaimed.
         block: LogicalBlockId,
+        /// Exact physical replica generation reclaimed by the engine.
         location: ReplicaLocation,
     },
 }
