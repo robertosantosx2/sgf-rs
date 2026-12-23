@@ -275,9 +275,12 @@ mod tests {
                 ),
             )
             .expect("initial allocation should fit");
-        ledger
-            .release(crate::resource_model::BlockId::new(1))
-            .expect("allocation should be released");
+        assert_eq!(
+            ledger
+                .release(crate::resource_model::BlockId::new(1))
+                .expect("allocation should be released"),
+            ResourceBytes::new(80),
+        );
 
         let mut timeline = ResourceTimeline::new();
         timeline
