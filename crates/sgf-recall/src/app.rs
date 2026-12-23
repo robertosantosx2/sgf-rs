@@ -28,10 +28,14 @@ pub struct Rewrite {
 
 /// APP return-time model selected by online shadow feedback.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+/// Selects the return model used by the APP victim-selection policy.
 pub enum ReturnModel {
     #[default]
+    /// Baseline model with no additional request-local return estimate.
     E0,
+    /// First return-model variant, using the policy's configured E1 estimate.
     E1,
+    /// Second return-model variant, using the policy's configured E2 estimate.
     E2,
 }
 
@@ -101,12 +105,16 @@ pub struct ObsoleteBlock {
 pub enum EvictionCandidate {
     /// A block owned by one session's private prefix.
     Private {
+        /// Session that owns the private prefix block.
         session: SessionKey,
+        /// Cached block retained in the session's private prefix.
         block: CachedBlock,
     },
     /// A shared block and its last global request-use index.
     Shared {
+        /// Cached block available to the shared prefix pool.
         block: CachedBlock,
+        /// Global request-use index of the most recent use.
         last_use_request: u64,
     },
 }
