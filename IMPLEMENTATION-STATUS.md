@@ -1,43 +1,46 @@
 # SGF-RS implementation status
 
-**Latest validation evidence:** [STRICT validation checkpoint — 2026-12-21](docs/STRICT-VALIDATION-CHECKPOINT-2026-12-21.md). The MSI transcript passed on `a152908`; current mainline is 137 code commits newer and must be revalidated before inheriting that status.
+**Latest GitHub validation:** [SGF-RS CI run #51303136154](https://github.com/robertosantosx2/sgf-rs/actions/runs/51303136154) passed on the exact current `main` commit `e110d78872d779472f3c3f01a107575b244e6ab9` (2026-12-23). The workflow checks formatting, Clippy, workspace tests, rustdoc, release build, Phase 1 YAML/schema/harness checks, and MSI-script syntax.
 
-**Authoritative checkpoint:** 2026-12-20  
+**Validation boundary:** this is GitHub Actions CI evidence only. No MSI transcript, GPU/runtime inference, hardware measurement, model-quality evaluation, or performance benchmark is claimed for this checkpoint.
+
+**Authoritative checkpoint:** 2026-12-23  
 **Repository:** `robertosantosx2/sgf-rs` · branch `main`  
-**Main checkpoint:** `966d58a82addee8b3faa53d328395fb420168494`  
+**Main checkpoint:** `e110d78872d779472f3c3f01a107575b244e6ab9`  
 **Workspace:** ten crates.
 
-## Current mainline snapshot — 2026-12-20
+## Current mainline snapshot — 2026-12-23
 
-- **Merged integration PRs:** [#158](https://github.com/robertosantosx2/sgf-rs/pull/158), [#159](https://github.com/robertosantosx2/sgf-rs/pull/159), and [#160](https://github.com/robertosantosx2/sgf-rs/pull/160).
-- **PR #158:** records pending image-copy and pending live-checkpoint-copy state in each Strata checkpoint-stage observation. Any pending stage or layer copy blocks APP candidacy.
-- **PR #159:** keeps pending-copy state stage-local; stages are not required to have identical pending flags. The whole checkpoint group remains ineligible if any stage is pending.
-- **PR #160:** records the cross-repository integration checkpoint and evidence boundaries.
-- **Latest post-merge CI:** SGF-RS run [#50681376582](https://github.com/robertosantosx2/sgf-rs/actions/runs/50681376582) passed on the checkpoint commit.
+- **Merged PR #191:** adds deterministic time-weighted resource occupancy accounting for RAM, VRAM, and storage, reported as byte-ticks. Sampling uses strictly increasing logical timestamps and piecewise-constant, right-continuous occupancy integration.
+- **Merged PR #194:** clarifies and tests peak provenance. A resource snapshot's peak preserves the source ledger's historical high-water mark, which may predate the first timeline sample.
+- **Merged PR #195:** polishes the Phase 2 simulator workstream contract and links it to the deterministic replay event contract.
+- **Phase 2 event contract:** [PHASE2-DETERMINISTIC-REPLAY-EVENT-CONTRACT-2026-12-23.md](docs/PHASE2-DETERMINISTIC-REPLAY-EVENT-CONTRACT-2026-12-23.md) specifies a versioned JSONL event envelope and deterministic validation rules. It is an implementation contract, not evidence that the full event-driven simulator is complete.
+- **Latest post-merge CI:** run [#51303136154](https://github.com/robertosantosx2/sgf-rs/actions/runs/51303136154) passed on this exact `main` SHA.
 - **Open SGF-RS PRs:** none at this checkpoint.
 - **Strata adapter:** metadata-only checkpoint/stage model. It does not read native Strata cache state or release storage.
-- **TensorFold adapter:** host-side read-only projection model. No live Vulkan observer or native bridge exists; upstream coordination remains pending.
-- **llm.asm adapter:** pointer-free metadata/work-row model. llm.asm PR #20 has since merged its bounded page-major KV span resolver, but no SGF native producer or live executor integration exists.
-- **Runtime boundary:** SGF-RS remains a host-side prototype and simulator. It does not extract real model K/V, implement RoPE/frame adaptation, restore causal KV exactly, provide GPU kernels, or demonstrate generation-quality/performance parity.
-- **Validation boundary:** the CI result above is GitHub Actions validation of SGF-RS. It is not MSI, CUDA, Vulkan, native engine, hardware, model-inference, TTFT, or throughput validation.
+- **TensorFold adapter:** host-side read-only projection model. No live Vulkan observer or native bridge is claimed.
+- **llm.asm adapter:** pointer-free metadata/work-row model. No SGF native producer or live executor integration is claimed.
+- **Runtime boundary:** SGF-RS remains a host-side prototype and simulator. It does not extract real model K/V, implement exact causal KV restoration, provide GPU kernels, or demonstrate generation-quality or performance parity.
+
+## Next gates
+
+1. Implement the Phase 2 simulator incrementally against the versioned event contract; keep policy, CoRE/APP, KVarN, and QSA as independent ablation dimensions.
+2. Preserve transactional trace validation, deterministic ordering, explicit overflow errors, and trace/config/simulator provenance.
+3. Keep engine adapters metadata-only until native ownership, synchronization, and instrumentation contracts are agreed and tested.
+4. Run and record the full local STRICT validation sequence on an exact current-main checkout before claiming MSI **STRICT-VALIDATED**. The GitHub CI result above does not substitute for that evidence.
+
+## Historical checkpoint — 2026-12-20
+
+The earlier checkpoint recorded merged PRs [#158](https://github.com/robertosantosx2/sgf-rs/pull/158), [#159](https://github.com/robertosantosx2/sgf-rs/pull/159), and [#160](https://github.com/robertosantosx2/sgf-rs/pull/160), covering stage-local pending image/live-checkpoint copies, APP candidacy blocking, and cross-repository integration evidence. Its CI run [#50681376582](https://github.com/robertosantosx2/sgf-rs/actions/runs/50681376582) and main SHA `966d58a82addee8b3faa53d328395fb420168494` are historical and must not be attributed to the current revision.
 
 ### Strata checkpoint semantics
 
-The adapter reports checkpoint metadata and conservative eligibility only. In particular:
+The adapter reports checkpoint metadata and conservative eligibility only:
 - `pending_image_copy`, `pending_live_checkpoint_copy`, and any per-layer `pending_copy` prevent APP candidacy.
 - Pending state belongs to its individual stage; one stage may finish copying before another.
 - A pending copy is not evidence that a resource is reclaimable.
 - No pointer, GPU handle, buffer ownership, or release authority crosses into SGF-RS.
 
-### Next gates
-
-1. Obtain reproducible validation of the current Strata integration PR heads before merging runtime changes.
-2. Keep the Strata checkpoint observer read-only until its owner-thread boundary, stable generation source, and snapshot synchronization are agreed.
-3. For llm.asm, connect the bounded page-major span resolver to an executor-owned paged-KV path only after storage ownership, COW, and contiguous-fallback parity are designed and tested.
-4. For TensorFold, wait for maintainer direction before implementing an observer; do not duplicate allocator/page-table work.
-5. Keep hardware and model validation separate from source-level audits and CI claims.
-
-The sections below are historical implementation notes and prior checkpoints. Where they conflict with this authoritative 2026-12-20 snapshot, this snapshot takes precedence.
 ## Delivered
 
 - Ten-crate Cargo workspace: core, field, store, recall, cache, bench, CLI, engine-observer, engine-llm-asm and engine-strata.
