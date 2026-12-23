@@ -130,7 +130,7 @@ def evaluate_query(query: dict, retrieved: list[dict], top_k: int, retrieval_pol
     exact_match = (
         bool(expected_answers) and expected_answers.issubset(observed_answers)
         if query["answerable"]
-        else not bool(observed_answers)
+        else not any(row["facts"] for row in retrieved[:top_k])
     )
     true_positive = len(set(hits))
     false_negative = len(expected - set(hits))
