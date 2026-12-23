@@ -82,7 +82,10 @@ impl TokenRange {
     /// Number of token positions in the range.
     ///
     /// The range constructor rejects empty ranges, so this value is always non-zero.
-    #[expect(clippy::len_without_is_empty, reason = "TokenRange cannot represent an empty range")]
+    #[expect(
+        clippy::len_without_is_empty,
+        reason = "TokenRange cannot represent an empty range"
+    )]
     #[must_use]
     pub const fn len(self) -> u64 {
         self.end.0 - self.start.0
