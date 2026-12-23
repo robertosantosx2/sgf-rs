@@ -137,6 +137,11 @@ pub struct ResourceUsage {
 }
 
 impl ResourceUsage {
+    /// Creates resource usage from explicit RAM, VRAM, and storage byte counts.
+    pub(crate) const fn new(ram: ResourceBytes, vram: ResourceBytes, storage: ResourceBytes) -> Self {
+        Self { ram, vram, storage }
+    }
+
     /// Returns occupancy for one resource tier.
     pub const fn bytes(self, tier: ResourceTier) -> ResourceBytes {
         match tier {
