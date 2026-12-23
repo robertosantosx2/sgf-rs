@@ -18,6 +18,7 @@ pub mod queue;
 /// Values are part of ABI version 1 and must not be reassigned.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u16)]
+/// Identifies the lifecycle or scheduler event encoded in an observer record.
 pub enum EventKind {
     /// A new arena generation became active.
     ArenaCreated = 1,
@@ -70,6 +71,7 @@ impl TryFrom<u16> for EventKind {
 /// identify either prefill or decode work.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 #[repr(u16)]
+/// Identifies the scheduler work class associated with an observer record.
 pub enum WorkKind {
     /// The event does not describe scheduler work.
     None = 0,
@@ -224,7 +226,12 @@ impl EventRecord {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DecodeError {
     /// Input slice length differs from [`RECORD_SIZE`].
-    WrongSize { expected: usize, actual: usize },
+    WrongSize {
+        /// Required fixed record size in bytes.
+        expected: usize,
+        /// Actual input length in bytes.
+        actual: usize,
+    },
     /// Header ABI version is not supported by this decoder.
     UnsupportedVersion(u16),
     /// Encoded record-size field does not equal [`RECORD_SIZE`].
@@ -251,11 +258,26 @@ pub enum ReplayError {
     /// A non-creation event arrived without an active arena.
     ArenaNotActive,
     /// Event generation differs from the active generation.
-    StaleGeneration { expected: u64, actual: u64 },
+    StaleGeneration {
+        /// Generation currently active in the replay state.
+        expected: u64,
+        /// Generation carried by the rejected event.
+        actual: u64,
+    },
     /// A newly created generation is not greater than the last generation.
-    GenerationDidNotAdvance { previous: u64, next: u64 },
+    GenerationDidNotAdvance {
+        /// Previously accepted arena generation.
+        previous: u64,
+        /// Proposed generation that did not advance.
+        next: u64,
+    },
     /// Event sequence is not strictly greater than the previous accepted sequence.
-    NonMonotonicSequence { previous: u64, next: u64 },
+    NonMonotonicSequence {
+        /// Last accepted event sequence.
+        previous: u64,
+        /// Rejected event sequence.
+        next: u64,
+    },
     /// Work event has a sentinel slot, zero slot version, zero token count, or no work kind.
     InvalidWorkIdentity,
     /// A work-completed event does not match a pending work identity exactly.
