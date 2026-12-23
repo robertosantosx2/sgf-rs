@@ -11,24 +11,33 @@ use crate::{LogicalBlockId, ReplicaLocation};
 /// Identity of one pool construction. Recreating a pool requires a new generation.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct PoolIdentity {
+    /// Identity of the TensorFold runtime instance that owns the pool.
     pub runtime_instance: u64,
+    /// Pool identifier within the runtime instance.
     pub pool_id: u64,
+    /// Monotonic generation distinguishing pool recreations.
     pub pool_generation: u64,
 }
 
 /// One lifetime of a physical slot. Slot index alone is intentionally insufficient.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct SlotLifetime {
+    /// Pool construction that owns this slot.
     pub pool: PoolIdentity,
+    /// Physical slot index within the pool.
     pub slot_index: u32,
+    /// Generation distinguishing reuse of the same slot index.
     pub slot_generation: u64,
 }
 
 /// Stable logical page coordinate, independent of its current physical backing.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct LogicalPage {
+    /// Pool construction that owns the virtual address space.
     pub pool: PoolIdentity,
+    /// Virtual buffer identifier supplied by the pool owner.
     pub virtual_buffer: u64,
+    /// Page index within the virtual buffer.
     pub virtual_page: u64,
 }
 
@@ -44,44 +53,69 @@ pub enum ReuseKind {
 /// Committed observer facts. No event represents a request to mutate TensorFold.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PoolEvent {
+    /// A physical slot lifetime became allocated and available to the pool.
     SlotAcquired {
+        /// Newly allocated slot lifetime.
         slot: SlotLifetime,
     },
+    /// A logical page was mapped to an allocated physical slot.
     PageMapped {
+        /// Logical page whose active mapping changed.
         page: LogicalPage,
+        /// Physical slot now backing the page.
         slot: SlotLifetime,
     },
+    /// An active logical page mapping was removed.
     PageUnmapped {
+        /// Logical page whose mapping was removed.
         page: LogicalPage,
+        /// Physical slot previously backing the page.
         prior: SlotLifetime,
     },
+    /// A page was remapped to a new slot while preserving the old version.
     CopyOnWrite {
+        /// Logical page receiving the new active mapping.
         page: LogicalPage,
+        /// Previously active physical slot.
         old: SlotLifetime,
+        /// New physical slot backing the active page.
         new: SlotLifetime,
     },
+    /// A named snapshot retained an immutable set of page mappings.
     SnapshotRetained {
+        /// Non-zero snapshot identifier unique within the pool generation.
         snapshot_id: u64,
+        /// Logical-page to physical-slot mappings retained by the snapshot.
         mappings: Vec<(LogicalPage, SlotLifetime)>,
     },
+    /// The active mapping was replaced with the retained snapshot's mappings.
     SnapshotRestored {
+        /// Identifier of the snapshot restored as the active mapping.
         snapshot_id: u64,
     },
+    /// A retained snapshot and its references were released.
     SnapshotReleased {
+        /// Identifier of the released snapshot.
         snapshot_id: u64,
     },
+    /// A slot became eligible for reuse according to the pool owner's contract.
     SlotReusable {
+        /// Physical slot lifetime whose reuse state changed.
         slot: SlotLifetime,
+        /// Whether capacity is reusable in-pool or backing storage was released.
         kind: ReuseKind,
     },
-    PoolDestroyed,
+    /// The pool generation was destroyed and all its handles became invalid.
 }
 
 /// One event in a single pool's sequence domain.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PoolEventEnvelope {
+    /// Pool generation that emitted the event.
     pub pool: PoolIdentity,
+    /// Strictly increasing event sequence within this pool generation.
     pub sequence: u64,
+    /// Committed observer fact.
     pub event: PoolEvent,
 }
 
@@ -89,16 +123,22 @@ pub struct PoolEventEnvelope {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PoolSnapshot {
     pub pool: PoolIdentity,
+    /// Last event sequence reflected by this snapshot.
     pub through_sequence: u64,
     /// All currently allocated slot lifetimes, including unmapped/pending-safe slots.
     pub active_slots: Vec<SlotLifetime>,
+    /// Current active logical-page mappings.
     pub mappings: Vec<(LogicalPage, SlotLifetime)>,
+    /// Retained snapshot IDs and their immutable logical-page mappings.
     pub retained_snapshots: Vec<(u64, Vec<(LogicalPage, SlotLifetime)>)>,
+    /// Slots declared reusable by the pool owner and their reuse semantics.
     pub reusable_slots: Vec<(SlotLifetime, ReuseKind)>,
     /// Persistent per-index generation high-watermarks, including absent slots.
     /// The engine must retain these until this pool generation is destroyed.
     pub slot_generation_watermarks: Vec<(u32, u64)>,
+    /// Whether the snapshot contains the complete authoritative pool state.
     pub complete: bool,
+    /// Whether synchronization with the pool owner may have been lost or raced.
     pub synchronization_uncertain: bool,
 }
 
@@ -117,32 +157,55 @@ pub struct PoolProjection {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Result of applying one pool event to the local projection.
 pub enum ProjectionOutcome {
+    /// Event was the next sequence and its state transition was applied.
     Applied,
+    /// Event sequence was already accepted; local state was unchanged.
     Duplicate,
     /// A complete authoritative snapshot is required before further events can apply.
     NeedsSnapshot,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Validation or state-transition failures returned by the pool projection.
 pub enum ProjectionError {
+    /// Pool, slot, or sequence identity contains a forbidden zero or mismatch.
     InvalidIdentity,
+    /// Event or page belongs to a different pool generation.
     WrongPool,
+    /// Snapshot is incomplete, uncertain, duplicated, or inconsistent.
     InvalidSnapshot,
+    /// Event references a slot lifetime not known to the projection.
     UnknownSlot,
+    /// Event conflicts with the current page or slot mapping.
     MappingConflict,
+    /// Event attempts to remove a mapping that is not currently active.
     UnknownMapping,
+    /// Event references a snapshot identifier that is not retained.
     UnknownSnapshot,
+    /// Slot remains referenced by an active mapping or retained snapshot.
     SlotStillReferenced,
+    /// Slot has been declared reusable and cannot accept a new mapping.
     SlotUnavailable,
+    /// Projection is incomplete or destroyed and cannot resolve replicas.
     IncompleteProjection,
+    /// Supplied SGF arena generation is zero.
     InvalidArenaGeneration,
+    /// No canonical SGF block identity was supplied for a page version.
     UnresolvedLogicalPage,
+    /// One physical slot was associated with conflicting logical block identities.
     PhysicalIdentityConflict,
+    /// Pool generation was destroyed and cannot accept further events.
     Destroyed,
 }
 
 impl PoolProjection {
+    /// Creates an empty projection for one non-zero pool identity.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProjectionError::InvalidIdentity`] when any pool identity component is zero.
     pub fn new(pool: PoolIdentity) -> Result<Self, ProjectionError> {
         if pool.runtime_instance == 0 || pool.pool_id == 0 || pool.pool_generation == 0 {
             return Err(ProjectionError::InvalidIdentity);
@@ -160,30 +223,42 @@ impl PoolProjection {
         })
     }
 
+    /// Returns the pool generation represented by this projection.
     pub const fn pool(&self) -> PoolIdentity {
         self.pool
     }
+    /// Returns the last event sequence accepted by this projection.
     pub const fn last_sequence(&self) -> u64 {
         self.last_sequence
     }
+    /// Returns whether the projection is synchronized with a complete event history or snapshot.
     pub const fn is_complete(&self) -> bool {
         self.complete
     }
+    /// Returns whether the pool generation has been destroyed.
     pub const fn is_destroyed(&self) -> bool {
         self.destroyed
     }
 
+    /// Returns the active logical-page to physical-slot mappings.
     pub fn mappings(&self) -> &BTreeMap<LogicalPage, SlotLifetime> {
         &self.mappings
     }
+    /// Returns retained snapshot mappings keyed by snapshot identifier.
     pub fn snapshots(&self) -> &BTreeMap<u64, BTreeMap<LogicalPage, SlotLifetime>> {
         &self.snapshots
     }
+    /// Returns slot lifetimes declared reusable by the pool owner.
     pub fn reusable(&self) -> &BTreeMap<SlotLifetime, ReuseKind> {
         &self.reusable
     }
 
     /// Apply exactly the next committed event. Gaps fail closed until snapshot repair.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProjectionError`] when the event belongs to another pool, violates an
+    /// identity or state invariant, or references unknown/unavailable state.
     pub fn apply(
         &mut self,
         envelope: &PoolEventEnvelope,
@@ -343,6 +418,11 @@ impl PoolProjection {
     }
 
     /// Replace local state from a complete, internally consistent authoritative snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProjectionError`] when the snapshot is uncertain, incomplete, inconsistent,
+    /// belongs to another pool, or would roll back a slot generation.
     pub fn reconcile(&mut self, snapshot: &PoolSnapshot) -> Result<(), ProjectionError> {
         if snapshot.pool != self.pool {
             return Err(ProjectionError::WrongPool);
@@ -461,6 +541,7 @@ impl PoolProjection {
 pub struct PageVersion {
     /// None denotes the current active mapping; Some(id) denotes a retained snapshot.
     pub snapshot_id: Option<u64>,
+    /// Logical page whose active or retained-snapshot version is identified.
     pub page: LogicalPage,
 }
 
@@ -472,6 +553,11 @@ pub struct PageVersion {
 ///
 /// The returned set contains one entry per distinct logical-block/physical-replica pair.
 /// Multiple replicas of one block are preserved. No directory or engine state is mutated.
+///
+/// # Errors
+///
+/// Returns [`ProjectionError`] when the projection is incomplete, an identity is invalid,
+/// a page version cannot be resolved, or physical identity conflicts are detected.
 pub fn project_core_replicas(
     projection: &PoolProjection,
     arena_generation: u64,
