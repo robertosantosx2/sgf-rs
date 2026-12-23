@@ -41,7 +41,10 @@ pub struct ResourceTimelineSnapshot {
     pub vram_byte_ticks: u128,
     /// Storage byte-ticks accumulated between samples.
     pub storage_byte_ticks: u128,
-    /// Highest observed occupancy for each resource tier.
+    /// Maximum upstream ledger high-water mark seen in recorded samples.
+    ///
+    /// This may include occupancy from before the timeline's first sample when
+    /// the source ledger was already active.
     pub peak: ResourceUsage,
 }
 
@@ -61,6 +64,8 @@ impl ResourceTimelineSnapshot {
 ///
 /// A sample at tick T describes occupancy from T until the next sample. The first
 /// sample establishes the initial state and contributes no duration by itself.
+/// The reported peak is the maximum upstream ledger high-water mark in the samples;
+/// it can therefore include occupancy from before the first timeline tick.
 #[derive(Clone, Copy, Debug, Default)]
 #[must_use]
 pub struct ResourceTimeline {
@@ -249,6 +254,45 @@ mod tests {
         assert_eq!(result.ram_byte_ticks, expected);
         assert_eq!(result.vram_byte_ticks, expected);
         assert_eq!(result.storage_byte_ticks, expected);
+    }
+
+    #[test]
+    fn preserves_source_ledger_high_water_mark_when_sampling_begins_mid_run() {
+        let budget = ResourceBudget::new(
+            ResourceBytes::new(1_000),
+            ResourceBytes::new(1_000),
+            ResourceBytes::new(1_000),
+        );
+        let mut ledger = ResourceLedger::new(budget);
+        ledger
+            .allocate(
+                crate::resource_model::BlockId::new(1),
+                ResourceTier::Ram,
+                crate::resource_model::BlockFootprint::new(
+                    ResourceBytes::new(80),
+                    ResourceBytes::new(0),
+                    ResourceBytes::new(0),
+                ),
+            )
+            .expect("initial allocation should fit");
+        assert_eq!(
+            ledger
+                .release(crate::resource_model::BlockId::new(1))
+                .expect("allocation should be released"),
+            ResourceBytes::new(80),
+        );
+
+        let mut timeline = ResourceTimeline::new();
+        timeline
+            .record(10, ledger.snapshot())
+            .expect("first timeline sample");
+        timeline
+            .record(20, ledger.snapshot())
+            .expect("second timeline sample");
+
+        let result = timeline.snapshot();
+        assert_eq!(result.ram_byte_ticks, 0);
+        assert_eq!(result.peak.bytes(ResourceTier::Ram).get(), 80);
     }
 
     #[test]
