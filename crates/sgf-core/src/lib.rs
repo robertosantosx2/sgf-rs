@@ -84,10 +84,17 @@ impl TokenRange {
     pub const fn len(self) -> u64 {
         self.end.0 - self.start.0
     }
+
+    /// Returns whether the range contains no token positions.
+    #[must_use]
+    pub const fn is_empty(self) -> bool {
+        self.start.0 == self.end.0
+    }
 }
 
 /// Fidelity class; approximate representations must never masquerade as originals.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum Fidelity {
     /// Original source payload, retained without lossy transformation.
     ExactSource,
@@ -132,6 +139,7 @@ impl MemoryRecord {
 
 /// Recoverable errors exposed by SGF-RS crates.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum SgfError {
     /// Invalid caller-provided value.
     InvalidInput(&'static str),
