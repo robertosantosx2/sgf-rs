@@ -49,6 +49,78 @@ struct Resident {
     last_use: u64,
 }
 
+/// Validation failures for deterministic trace replay.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum TraceValidationError {
+    /// Two requests use the same global sequence number.
+    DuplicateSequence(u64),
+    /// A request targets an instance outside the configured instance set.
+    InvalidInstance {
+        /// Sequence number of the invalid request.
+        sequence: u64,
+        /// Instance identifier supplied by the trace.
+        instance: u32,
+        /// Number of configured instances.
+        instance_count: u32,
+    },
+}
+
+impl std::fmt::Display for TraceValidationError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::DuplicateSequence(sequence) => {
+                write!(formatter, "duplicate trace sequence {sequence}")
+            }
+            Self::InvalidInstance { sequence, instance, instance_count } => write!(
+                formatter,
+                "request {sequence} targets instance {instance}, but only {instance_count} instances are configured"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for TraceValidationError {}
+
+/// Validates global ordering identity and instance bounds before replay.
+pub fn validate_trace(
+    trace: &[TraceRequest],
+    instance_count: u32,
+) -> Result<(), TraceValidationError> {
+    let mut sequences = BTreeSet::new();
+    for request in trace {
+        if !sequences.insert(request.sequence) {
+            return Err(TraceValidationError::DuplicateSequence(request.sequence));
+        }
+        if request.instance >= instance_count {
+            return Err(TraceValidationError::InvalidInstance {
+                sequence: request.sequence,
+                instance: request.instance,
+                instance_count,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Replays a trace only after validating sequence uniqueness and instance bounds.
+///
+/// Unlike replay_trace, this checked entry point rejects ambiguous event order and
+/// malformed instance references instead of silently accepting them.
+///
+/// # Errors
+///
+/// Returns TraceValidationError when a sequence is duplicated or an instance is invalid.
+pub fn replay_trace_checked(
+    trace: &[TraceRequest],
+    capacity_per_instance: usize,
+    instance_count: u32,
+    policy: ResidencyPolicy,
+) -> Result<ReplayMetrics, TraceValidationError> {
+    validate_trace(trace, instance_count)?;
+    Ok(replay_trace(trace, capacity_per_instance, instance_count, policy))
+}
+
 /// Replays a trace against an abstract block-capacity budget.
 ///
 /// The coordinated policy models a single logical copy and directory reachability. It does
@@ -144,6 +216,36 @@ mod tests {
             session,
             blocks: blocks.to_vec(),
         }
+    }
+
+    #[test]
+    fn checked_replay_rejects_duplicate_sequences() {
+        let trace = [request(7, 0, 1, &[1]), request(7, 0, 1, &[2])];
+        assert_eq!(
+            replay_trace_checked(&trace, 4, 1, ResidencyPolicy::PerInstanceLru),
+            Err(TraceValidationError::DuplicateSequence(7))
+        );
+    }
+
+    #[test]
+    fn checked_replay_rejects_out_of_range_instances() {
+        let trace = [request(1, 2, 1, &[1])];
+        assert_eq!(
+            replay_trace_checked(&trace, 4, 2, ResidencyPolicy::PerInstanceLru),
+            Err(TraceValidationError::InvalidInstance {
+                sequence: 1,
+                instance: 2,
+                instance_count: 2,
+            })
+        );
+    }
+
+    #[test]
+    fn checked_replay_accepts_unique_sequences_in_any_input_order() {
+        let trace = [request(2, 1, 2, &[1]), request(1, 0, 1, &[1])];
+        let result = replay_trace_checked(&trace, 2, 2, ResidencyPolicy::PerInstanceLru);
+        assert!(result.is_ok());
+        assert_eq!(result.expect("validated trace should replay").requests, 2);
     }
 
     #[test]
