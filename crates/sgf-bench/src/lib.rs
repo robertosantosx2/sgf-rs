@@ -25,6 +25,7 @@ pub use core_app_residency_state::{
 pub mod core_replay;
 pub mod core_tiered_replay;
 pub mod resource_model;
+pub mod resource_timeline;
 pub mod simulator;
 pub mod statistics;
 pub mod tiered;
