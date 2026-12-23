@@ -44,7 +44,7 @@ class AnswerQualityMetricTests(unittest.TestCase):
         self.assertEqual(result["fact_f1"], 0.5)
         self.assertEqual(result["provenance_coverage"], 0.5)
 
-    def test_unanswerable_exact_abstention_requires_no_returned_answers(self):
+    def test_unanswerable_exact_abstention_requires_no_returned_evidence(self):
         query = {
             "query_id": "q3",
             "session_id": "s2",
@@ -62,6 +62,22 @@ class AnswerQualityMetricTests(unittest.TestCase):
         self.assertTrue(clean["exact_match"])
         self.assertFalse(false_positive["exact_match"])
         self.assertEqual(summarize([clean])["unanswerable_exact_abstention_rate"], 1.0)
+
+    def test_unanswerable_evidence_without_answer_text_is_not_abstention(self):
+        query = {
+            "query_id": "q4",
+            "session_id": "s3",
+            "distance_bucket": "absent",
+            "expected_fact_ids": [],
+            "expected_answers": [],
+            "answerable": False,
+        }
+        retrieved = [
+            {"record_id": "r1", "facts": [{"fact_id": "f1", "answer": ""}]},
+        ]
+        result = evaluate_query(query, retrieved, 5)
+        self.assertFalse(result["exact_match"])
+        self.assertTrue(result["false_positive"])
 
 
 if __name__ == "__main__":
