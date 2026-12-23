@@ -72,7 +72,11 @@ impl std::fmt::Display for TraceValidationError {
             Self::DuplicateSequence(sequence) => {
                 write!(formatter, "duplicate trace sequence {sequence}")
             }
-            Self::InvalidInstance { sequence, instance, instance_count } => write!(
+            Self::InvalidInstance {
+                sequence,
+                instance,
+                instance_count,
+            } => write!(
                 formatter,
                 "request {sequence} targets instance {instance}, but only {instance_count} instances are configured"
             ),
@@ -118,7 +122,12 @@ pub fn replay_trace_checked(
     policy: ResidencyPolicy,
 ) -> Result<ReplayMetrics, TraceValidationError> {
     validate_trace(trace, instance_count)?;
-    Ok(replay_trace(trace, capacity_per_instance, instance_count, policy))
+    Ok(replay_trace(
+        trace,
+        capacity_per_instance,
+        instance_count,
+        policy,
+    ))
 }
 
 /// Replays a trace against an abstract block-capacity budget.
