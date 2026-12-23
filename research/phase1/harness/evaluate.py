@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import statistics
 import subprocess
 import tempfile
@@ -90,6 +91,11 @@ def native_rank_session(binary: str, queries: list[dict], session_rows: list[dic
     return ranked
 
 
+def normalize_answer(value: str) -> str:
+    """Normalize answer text conservatively for exact-match scoring."""
+    return " ".join(re.findall(r"\\w+", value.casefold()))
+
+
 def evaluate_query(query: dict, retrieved: list[dict], top_k: int, retrieval_policy: bool = True) -> dict:
     expected = set(query["expected_fact_ids"])
     ranked_fact_ids = []
@@ -119,6 +125,19 @@ def evaluate_query(query: dict, retrieved: list[dict], top_k: int, retrieval_pol
     )
     if not query["answerable"] and false_positive is not None:
         answer_supported = not false_positive
+    expected_answers = {normalize_answer(answer) for answer in query["expected_answers"]}
+    observed_answers = {normalize_answer(answer) for answer in retrieved_answers}
+    exact_match = (
+        bool(expected_answers) and expected_answers.issubset(observed_answers)
+        if query["answerable"]
+        else not bool(observed_answers)
+    )
+    true_positive = len(set(hits))
+    false_negative = len(expected - set(hits))
+    false_retrieved = len(set(ranked_fact_ids) - expected)
+    denominator = 2 * true_positive + false_retrieved + false_negative
+    fact_f1 = (2 * true_positive / denominator) if denominator else (1.0 if not expected else 0.0)
+    provenance_coverage = len(set(hits)) / len(expected) if expected else None
     return {
         "query_id": query["query_id"],
         "session_id": query["session_id"],
@@ -131,6 +150,9 @@ def evaluate_query(query: dict, retrieved: list[dict], top_k: int, retrieval_pol
         "precision": precision,
         "reciprocal_rank": reciprocal_rank,
         "answer_supported": answer_supported,
+        "exact_match": exact_match,
+        "fact_f1": fact_f1,
+        "provenance_coverage": provenance_coverage,
         "false_positive": false_positive,
         "abstained": not retrieved if retrieval_policy else None,
     }
@@ -152,6 +174,10 @@ def summarize(rows: list[dict]) -> dict:
         "precision": mean(answerable, "precision"),
         "mrr": mean(answerable, "reciprocal_rank"),
         "supported_answer_rate": mean(answerable, "answer_supported"),
+        "exact_match": mean(answerable, "exact_match"),
+        "fact_f1": mean(answerable, "fact_f1"),
+        "provenance_coverage": mean(answerable, "provenance_coverage"),
+        "unanswerable_exact_abstention_rate": mean(unanswerable, "exact_match"),
         "unanswerable_false_positive_rate": mean(unanswerable, "false_positive"),
         "abstention_rate": mean(unanswerable, "abstained"),
         "by_distance": {
