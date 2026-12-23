@@ -106,6 +106,7 @@ pub enum PoolEvent {
         kind: ReuseKind,
     },
     /// The pool generation was destroyed and all its handles became invalid.
+    PoolDestroyed,
 }
 
 /// One event in a single pool's sequence domain.
