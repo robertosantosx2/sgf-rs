@@ -50,12 +50,20 @@ pub struct LogicalBlockId {
 pub enum ReplicaLocation {
     /// HBM allocation owned by a serving instance.
     InstanceHbm {
+        /// Serving-instance identifier that owns the allocation.
         instance: u32,
+        /// Allocator-specific physical allocation identifier.
         allocation: u64,
+        /// Allocation generation preventing stale-handle reuse.
         generation: u64,
     },
     /// Shared host-tier object.
-    Host { object: u64, generation: u64 },
+    Host {
+        /// Host-tier object identifier.
+        object: u64,
+        /// Object generation preventing stale identity reuse.
+        generation: u64,
+    },
     /// Exact TensorFold Vulkan paged-KV slot lifetime.
     ///
     /// All fields are preserved independently; this is deliberately not packed into
@@ -63,11 +71,17 @@ pub enum ReplicaLocation {
     /// used by the CoRE event protocol, while runtime_instance identifies the
     /// TensorFold runtime instance.
     TensorFoldVulkan {
+        /// TensorFold runtime instance owning the pool.
         runtime_instance: u64,
+        /// SGF arena generation used by the CoRE event protocol.
         arena_generation: u64,
+        /// TensorFold pool identifier within the runtime instance.
         pool_id: u64,
+        /// TensorFold pool construction generation.
         pool_generation: u64,
+        /// Physical slot index within the pool.
         slot_index: u32,
+        /// Slot lifetime generation distinguishing reuse of the index.
         slot_generation: u64,
     },
 }
